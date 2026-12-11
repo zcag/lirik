@@ -80,6 +80,18 @@ func TestMCPSessionsLeftOpenAreDroppedOnceIdle(t *testing.T) {
 	}
 }
 
+func TestMCPSessionsOfClientsThatAreGoneAreDroppedOnceUnpinged(t *testing.T) {
+	defer func(d time.Duration) { mcpPing = d }(mcpPing)
+	mcpPing = 100 * time.Millisecond
+	srv, st := mcpTest(t)
+	tok, _ := st.NewToken(context.Background(), "agent")
+	id := mcpSession(t, srv.URL, tok)
+	time.Sleep(10 * mcpPing)
+	if res, _ := rpc(t, srv.URL, tok, id, map[string]any{"id": 2, "method": "tools/list"}); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("a session nobody answers pings for is still served: %s", res.Status)
+	}
+}
+
 func TestMCPToolCallsAreByTheTokenThatMadeThem(t *testing.T) {
 	srv, st := mcpTest(t)
 	for _, name := range []string{"first", "second"} {

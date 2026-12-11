@@ -61,7 +61,10 @@ type (
 
 const byHeader = "X-Lirik-By"
 
-var mcpIdle = 24 * time.Hour
+var (
+	mcpIdle = 24 * time.Hour
+	mcpPing = time.Minute
+)
 
 func toolBy(r *mcp.CallToolRequest) string { return r.Extra.Header.Get(byHeader) }
 
@@ -70,6 +73,8 @@ func (s *Server) mcpServer() *mcp.Server {
 		Instructions: "lirik knows what plays on the user's players, with its lyrics, and keeps a list of songs whose lyrics are missing or wrong. " +
 			"To fix one: find the real words, time them to the recording, and give them with set_lyrics (LRC or plain lines); that closes its entries. " +
 			"Never invent words: give only lyrics from a real source.",
+		KeepAlive:                 mcpPing,
+		KeepAliveFailureThreshold: 3,
 	})
 	mcp.AddTool(m, &mcp.Tool{Name: "now_playing", Description: "Every player's session now: the track, position, whether it plays, and the lyrics shown with their state."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ none) (*mcp.CallToolResult, viewOut, error) {
