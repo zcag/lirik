@@ -59,7 +59,13 @@ type (
 	}
 )
 
-func (s *Server) mcpServer(by string) *mcp.Server {
+const byHeader = "X-Lirik-By"
+
+var mcpIdle = 24 * time.Hour
+
+func toolBy(r *mcp.CallToolRequest) string { return r.Extra.Header.Get(byHeader) }
+
+func (s *Server) mcpServer() *mcp.Server {
 	m := mcp.NewServer(&mcp.Implementation{Name: "lirik", Version: "1.0.0"}, &mcp.ServerOptions{
 		Instructions: "lirik knows what plays on the user's players, with its lyrics, and keeps a list of songs whose lyrics are missing or wrong. " +
 			"To fix one: find the real words, time them to the recording, and give them with set_lyrics (LRC or plain lines); that closes its entries. " +
@@ -84,8 +90,8 @@ func (s *Server) mcpServer(by string) *mcp.Server {
 			return nil, lyricsOut{l, st}, err
 		})
 	mcp.AddTool(m, &mcp.Tool{Name: "set_lyrics", Description: "Give a song lyrics: LRC lines ([mm:ss.xx]text) timed to the recording that plays, or plain lines. They win over the player's and any lookup, show wherever the song plays at that length, and close its list entries. Name the song by session (a playing session's key, with its title as a check) or by title, artist and durationMs. Say where the words came from in source, url and note. Empty text drops lyrics given before."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in setIn) (*mcp.CallToolResult, setOut, error) {
-			l, err := s.Hub.SetLyrics(ctx, in.Given, by)
+		func(ctx context.Context, req *mcp.CallToolRequest, in setIn) (*mcp.CallToolResult, setOut, error) {
+			l, err := s.Hub.SetLyrics(ctx, in.Given, toolBy(req))
 			return nil, setOut{l}, err
 		})
 	mcp.AddTool(m, &mcp.Tool{Name: "make_extras", Description: "Make the extras of the lyrics a song shows (its language, what it is about, and each line's translation, IPA, respelling, note and section), with the provider lirik is set up with. It answers at once with state making; get_lyrics shows them once ready (lyrics.extras.state)."},
@@ -94,21 +100,21 @@ func (s *Server) mcpServer(by string) *mcp.Server {
 			return nil, setOut{l}, err
 		})
 	mcp.AddTool(m, &mcp.Tool{Name: "set_extras", Description: "Give or fix a song's extras: song (language, title, about, background, themes, mood, explicit, original) and lines, exactly one per line of the lyrics get_lyrics shows, in order (lang, translation, ipa, respell, note, section). Given extras win over made ones. Empty lines drop them, so they are made again."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in setExtrasIn) (*mcp.CallToolResult, setOut, error) {
+		func(ctx context.Context, req *mcp.CallToolRequest, in setExtrasIn) (*mcp.CallToolResult, setOut, error) {
 			if len(in.Lines) == 0 {
 				in.Lines = nil
 			}
-			l, err := s.Hub.SetExtras(ctx, in.GivenExtras, by)
+			l, err := s.Hub.SetExtras(ctx, in.GivenExtras, toolBy(req))
 			return nil, setOut{l}, err
 		})
 	mcp.AddTool(m, &mcp.Tool{Name: "flag_lyrics", Description: "Put a song on the lyrics list on the user's word: problem is missing, words, timing or other."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in flagIn) (*mcp.CallToolResult, now.Flag, error) {
-			f, err := s.Hub.Flag(ctx, in.FlagRequest, by)
+		func(ctx context.Context, req *mcp.CallToolRequest, in flagIn) (*mcp.CallToolResult, now.Flag, error) {
+			f, err := s.Hub.Flag(ctx, in.FlagRequest, toolBy(req))
 			return nil, f, err
 		})
 	mcp.AddTool(m, &mcp.Tool{Name: "resolve_lyrics", Description: "Close an open list entry when there are no lyrics to give (none exist, instrumental, a mistake), saying why."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in resolveIn) (*mcp.CallToolResult, none, error) {
-			return nil, none{}, s.Hub.Resolve(ctx, in.ID, in.Resolution, by)
+		func(ctx context.Context, req *mcp.CallToolRequest, in resolveIn) (*mcp.CallToolResult, none, error) {
+			return nil, none{}, s.Hub.Resolve(ctx, in.ID, in.Resolution, toolBy(req))
 		})
 	mcp.AddTool(m, &mcp.Tool{Name: "history", Description: "Every play in a time span, oldest first: song, source, device, when, how long it really played."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in historyIn) (*mcp.CallToolResult, historyOut, error) {
@@ -129,15 +135,15 @@ func (s *Server) mcpServer(by string) *mcp.Server {
 }
 
 func (s *Server) mcpRoutes() {
-	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
-		who, _ := s.who(r)
-		return s.mcpServer(who)
-	}, nil)
+	m := s.mcpServer()
+	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, &mcp.StreamableHTTPOptions{SessionTimeout: mcpIdle})
 	serve := func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := s.who(r); !ok {
+		who, ok := s.who(r)
+		if !ok {
 			writeErr(w, http.StatusUnauthorized, "sign in with a token")
 			return
 		}
+		r.Header.Set(byHeader, who)
 		h.ServeHTTP(w, r)
 	}
 	for _, m := range []string{"GET", "POST", "DELETE"} {

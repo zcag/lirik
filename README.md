@@ -257,6 +257,7 @@ lirik serve --addr :8740 --data ~/.local/share/lirik --public-url https://lirik.
 | `--extras-model` | `LIRIK_EXTRAS_MODEL` | the model it runs |
 | `--extras-key` | `LIRIK_EXTRAS_KEY` | its API key, when it needs one |
 | `--extras-lang` | `LIRIK_EXTRAS_LANG` | what lyrics are translated into, `en` by default |
+| `--pprof` | `LIRIK_PPROF` | where to serve Go's profiles (`net/http/pprof`), such as `127.0.0.1:6060`; off without one |
 
 Everything but the public page and the report hooks needs a token (`lirik token NAME`, or under Settings). Put lirik
 behind a reverse proxy with TLS before you let it out of your network, and expose only `/nowplaying` if the public page is

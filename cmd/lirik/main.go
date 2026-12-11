@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	_ "net/http/pprof"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -48,6 +49,7 @@ Settings come from flags or the environment:
   --extras-model / LIRIK_EXTRAS_MODEL  the model it runs
   --extras-key / LIRIK_EXTRAS_KEY  its API key, if it needs one
   --extras-lang / LIRIK_EXTRAS_LANG  what lyrics are translated into, ISO 639-1 (default en)
+  --pprof / LIRIK_PPROF            where to serve Go's profiles (net/http/pprof), e.g. 127.0.0.1:6060; off without one
 `
 
 func main() {
@@ -84,6 +86,7 @@ func main() {
 	public := fs.String("public-url", env("LIRIK_PUBLIC_URL", ""), "")
 	trust := fs.String("trust", env("LIRIK_TRUST", ""), "")
 	proxies := fs.String("proxies", env("LIRIK_PROXIES", ""), "")
+	pprofAddr := fs.String("pprof", env("LIRIK_PPROF", ""), "")
 	ex := &extras.Maker{}
 	fs.StringVar(&ex.URL, "extras-url", env("LIRIK_EXTRAS_URL", ""), "")
 	fs.StringVar(&ex.Model, "extras-model", env("LIRIK_EXTRAS_MODEL", ""), "")
@@ -107,6 +110,9 @@ func main() {
 			ex = nil
 		} else if ex.Model == "" {
 			fail(errors.New("--extras-url needs --extras-model"))
+		}
+		if *pprofAddr != "" {
+			go func() { fail(http.ListenAndServe(*pprofAddr, nil)) }()
 		}
 		err = serve(ctx, st, *addr, *public, prefixes(*trust), prefixes(*proxies), ex)
 	case "token":
