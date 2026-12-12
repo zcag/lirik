@@ -96,9 +96,11 @@
         <span class="dot {s.state}" title={s.state}></span>
         <div class="name">
           <strong>{s.label}</strong>
-          <span class="muted">{s.name}</span>
+          <span class="muted">{s.state === 'import' ? `${s.name}, imported` : s.name}</span>
         </div>
-        <button class="btn" onclick={() => toggle(s)}>{s.enabled ? 'Pause' : 'Resume'}</button>
+        {#if s.state !== 'import'}
+          <button class="btn" onclick={() => toggle(s)}>{s.enabled ? 'Pause' : 'Resume'}</button>
+        {/if}
         <button class="btn danger" aria-label="Remove {s.label}" onclick={() => remove(s)}><Icon name="trash" size={16} /></button>
       </div>
       {#if s.detail}
@@ -223,6 +225,9 @@
   }
   .dot.failed {
     background: var(--bad);
+  }
+  .dot.import {
+    background: var(--line-strong);
   }
   .detail {
     margin: 10px 0 0;

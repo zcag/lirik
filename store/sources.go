@@ -60,6 +60,17 @@ func (s *Store) Source(ctx context.Context, id int64) (Source, error) {
 	return Source{}, ErrNotFound
 }
 
+// SourceOfKind is the first source of kind, made with label when there is
+// none.
+func (s *Store) SourceOfKind(ctx context.Context, kind, label string) (int64, error) {
+	var id int64
+	err := s.r.QueryRowContext(ctx, `SELECT id FROM sources WHERE kind = ? ORDER BY id LIMIT 1`, kind).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return s.AddSource(ctx, kind, label, "{}")
+	}
+	return id, err
+}
+
 func (s *Store) AddSource(ctx context.Context, kind, label, config string) (int64, error) {
 	var id int64
 	err := s.tx(ctx, func(t *sql.Tx) error {

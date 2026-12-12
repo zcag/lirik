@@ -20,13 +20,30 @@ type identified struct {
 	Err                          string `json:",omitempty"`
 }
 
+// known is whether the answer settles what the video is: a song, or found
+// not to be one.
+func (o identified) known() bool { return o.Song != nil || !o.Retry && o.Err == "" }
+
 // identify reads YouTube video ids, one a line, and prints each video and
 // the song it is as a JSON line, the way lirik identifies what plays.
-// LIRIK_WORKERS sets how many run at once (4), LIRIK_PAUSE a pause after
-// each (a Go duration).
 func identify() {
-	c := song.NewClient()
 	ids := make(chan string)
+	go func() {
+		sc := bufio.NewScanner(os.Stdin)
+		for sc.Scan() {
+			ids <- sc.Text()
+		}
+		close(ids)
+	}()
+	enc := json.NewEncoder(os.Stdout)
+	identifyEach(ids, func(o identified) { enc.Encode(o) })
+}
+
+// identifyEach identifies every id and hands each answer to each, one at a
+// time. LIRIK_WORKERS sets how many run at once (4: YouTube throttles
+// beyond that), LIRIK_PAUSE a pause after each (a Go duration).
+func identifyEach(ids <-chan string, each func(identified)) {
+	c := song.NewClient()
 	res := make(chan identified)
 	var wg sync.WaitGroup
 	workers, _ := strconv.Atoi(os.Getenv("LIRIK_WORKERS"))
@@ -50,16 +67,10 @@ func identify() {
 		})
 	}
 	go func() {
-		sc := bufio.NewScanner(os.Stdin)
-		for sc.Scan() {
-			ids <- sc.Text()
-		}
-		close(ids)
 		wg.Wait()
 		close(res)
 	}()
-	enc := json.NewEncoder(os.Stdout)
 	for o := range res {
-		enc.Encode(o)
+		each(o)
 	}
 }

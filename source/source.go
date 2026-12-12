@@ -65,8 +65,11 @@ type Kind struct {
 	Label       string `json:"label"`
 	Description string `json:"description"`
 	// Setup is what the user gives to connect it; nil when it needs nothing.
-	Setup *Form                         `json:"setup,omitempty"`
-	New   func(Env) (now.Source, error) `json:"-"`
+	Setup *Form `json:"setup,omitempty"`
+	// Import is a kind that holds plays brought in from elsewhere: it never
+	// runs, and is not connected from the app.
+	Import bool                          `json:"-"`
+	New    func(Env) (now.Source, error) `json:"-"`
 }
 
 // Submitter takes the setup form's answers.
@@ -100,12 +103,15 @@ func Get(name string) (Kind, bool) {
 	return k, ok
 }
 
+// Kinds are the kinds that can be connected.
 func Kinds() []Kind {
 	mu.Lock()
 	defer mu.Unlock()
 	var out []Kind
 	for _, k := range kinds {
-		out = append(out, k)
+		if !k.Import {
+			out = append(out, k)
+		}
 	}
 	slices.SortFunc(out, func(a, b Kind) int { return strings.Compare(a.Label, b.Label) })
 	return out

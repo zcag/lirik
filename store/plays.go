@@ -68,6 +68,34 @@ func (s *Store) SavePlay(ctx context.Context, p *Play) error {
 	return err
 }
 
+// AddPlays saves the plays not kept yet, a play being kept when its source
+// has one with the same start and track, and says how many it saved.
+func (s *Store) AddPlays(ctx context.Context, ps []Play) (int, error) {
+	n := 0
+	err := s.tx(ctx, func(t *sql.Tx) error {
+		for i := range ps {
+			p := &ps[i]
+			var kept bool
+			if err := t.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM plays WHERE started_at = ? AND source_id = ? AND track_id = ?)`,
+				ms(p.StartedAt), p.SourceID, p.TrackID).Scan(&kept); err != nil {
+				return err
+			}
+			if kept {
+				continue
+			}
+			if err := t.QueryRowContext(ctx, `INSERT INTO plays (`+playCols+`) VALUES (`+playMarks+`) RETURNING id`, p.args()...).Scan(&p.ID); err != nil {
+				return err
+			}
+			n++
+		}
+		return nil
+	})
+	if err != nil {
+		n = 0
+	}
+	return n, err
+}
+
 // EndOpenPlays ends the plays a stopped lirik left open where they were
 // last seen.
 func (s *Store) EndOpenPlays(ctx context.Context) error {
@@ -118,11 +146,19 @@ type Top struct {
 	ListenedMs int64    `json:"listenedMs"`
 }
 
-// TopSongs are the songs listened to longest in [since, until).
-func (s *Store) TopSongs(ctx context.Context, since, until time.Time, limit int) ([]Top, error) {
+func topOrder(byPlays bool) string {
+	if byPlays {
+		return "count(*) DESC, sum(listened_ms) DESC"
+	}
+	return "sum(listened_ms) DESC"
+}
+
+// TopSongs are the songs listened to longest in [since, until), or played
+// most often when byPlays.
+func (s *Store) TopSongs(ctx context.Context, since, until time.Time, limit int, byPlays bool) ([]Top, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT title, artists, max(art), count(*), sum(listened_ms) FROM plays
 		WHERE started_at >= ? AND started_at < ? AND kind = 'track' AND listened_ms >= 30000
-		GROUP BY lower(title), lower(artists) ORDER BY sum(listened_ms) DESC LIMIT ?`, ms(since), ms(until), limit)
+		GROUP BY lower(title), lower(artists) ORDER BY `+topOrder(byPlays)+` LIMIT ?`, ms(since), ms(until), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -140,11 +176,12 @@ func (s *Store) TopSongs(ctx context.Context, since, until time.Time, limit int)
 	return out, rows.Err()
 }
 
-// TopArtists are the first artists listened to longest in [since, until).
-func (s *Store) TopArtists(ctx context.Context, since, until time.Time, limit int) ([]Top, error) {
+// TopArtists are the first artists listened to longest in [since, until),
+// or played most often when byPlays.
+func (s *Store) TopArtists(ctx context.Context, since, until time.Time, limit int, byPlays bool) ([]Top, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT json_extract(artists, '$[0]') a, count(*), sum(listened_ms) FROM plays
 		WHERE started_at >= ? AND started_at < ? AND kind = 'track' AND listened_ms >= 30000 AND a IS NOT NULL
-		GROUP BY lower(a) ORDER BY sum(listened_ms) DESC LIMIT ?`, ms(since), ms(until), limit)
+		GROUP BY lower(a) ORDER BY `+topOrder(byPlays)+` LIMIT ?`, ms(since), ms(until), limit)
 	if err != nil {
 		return nil, err
 	}

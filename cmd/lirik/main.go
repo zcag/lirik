@@ -37,6 +37,11 @@ const usage = `lirik: what plays on every player you have, with its lyrics in ti
   lirik backup FILE      write a consistent copy of the database to FILE
   lirik identify         YouTube video ids on stdin, each video and the song it is as JSON lines on stdout
   lirik import-wisp DIR  bring Wisp's Now playing over (sources, lyrics, the list, plays) from its data folder
+  lirik import youtube --history watch-history.json [--songs identified.jsonl] [--since DATE] [--until DATE] [--offline] [--dry-run]
+                         bring the songs of a Google Takeout YouTube watch history into the history: --songs is lirik identify
+                         output to reuse (what it looks up is added to it), videos not in it are looked up when played twice or
+                         more or on YouTube Music, never with --offline. Takeout has no listening time, so a play counts as
+                         listened to the end or until the next video started. Running it again adds only what is new.
 
 Settings come from flags or the environment:
   --addr / LIRIK_ADDR              where to listen (default :8740)
@@ -93,6 +98,13 @@ func main() {
 	fs.StringVar(&ex.Key, "extras-key", env("LIRIK_EXTRAS_KEY", ""), "")
 	fs.StringVar(&ex.Lang, "extras-lang", env("LIRIK_EXTRAS_LANG", "en"), "")
 	fs.Usage = func() { fmt.Print(usage) }
+	var yt *ytImport
+	if cmd == "import" {
+		if len(args) == 0 || args[0] != "youtube" {
+			fail(errors.New("lirik import youtube --history watch-history.json (lirik help for the rest)"))
+		}
+		args, yt = args[1:], ytImportFlags(fs)
+	}
 	fs.Parse(args)
 	if err := os.MkdirAll(*data, 0o700); err != nil {
 		fail(err)
@@ -128,6 +140,8 @@ func main() {
 			fail(errors.New("lirik import-wisp WISP_DATA_DIR"))
 		}
 		err = importWisp(ctx, st, fs.Arg(0))
+	case "import":
+		err = importYouTube(ctx, st, yt)
 	case "backup":
 		if fs.NArg() != 1 {
 			fail(errors.New("lirik backup FILE"))

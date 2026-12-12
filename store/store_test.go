@@ -60,8 +60,41 @@ func TestListAndPlays(t *testing.T) {
 	if err := s.SavePlay(ctx, p); err != nil {
 		t.Fatal(err)
 	}
-	top, err := s.TopSongs(ctx, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), 10)
+	top, err := s.TopSongs(ctx, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), 10, false)
 	if err != nil || len(top) != 1 || top[0].Plays != 1 {
 		t.Fatalf("top %v %v", top, err)
+	}
+}
+
+func TestAddPlaysKeepsOneOfEach(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	src, err := s.SourceOfKind(ctx, "youtube-history", "YouTube history")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := s.SourceOfKind(ctx, "youtube-history", "YouTube history"); again != src {
+		t.Fatalf("made a second source %d, had %d", again, src)
+	}
+	at := time.Date(2024, 3, 1, 20, 15, 2, 0, time.UTC)
+	end := at.Add(3 * time.Minute)
+	play := func(track string, start time.Time) Play {
+		return Play{SourceID: src, SourceKind: "youtube-history", Session: track + start.String(), Player: "YouTube", TrackID: track, Kind: "track",
+			Title: "Paper Lanterns", Artists: []string{"The Night Shift"}, DurationMs: 180000, StartedAt: start, LastSeenAt: end, EndedAt: &end, ListenedMs: 180000}
+	}
+	batch := []Play{play("AAAAAAAAAA1", at), play("AAAAAAAAAA1", at.Add(time.Hour)), play("BBBBBBBBBB2", at)}
+	if n, err := s.AddPlays(ctx, batch); err != nil || n != 3 {
+		t.Fatalf("first import saved %d, %v", n, err)
+	}
+	if n, err := s.AddPlays(ctx, []Play{play("AAAAAAAAAA1", at), play("CCCCCCCCCC3", at)}); err != nil || n != 1 {
+		t.Fatalf("second import saved %d, %v", n, err)
+	}
+	ps, _ := s.Plays(ctx, at.Add(-time.Hour), at.Add(2*time.Hour))
+	if len(ps) != 4 {
+		t.Fatalf("%d plays kept", len(ps))
+	}
+	top, _ := s.TopSongs(ctx, at.Add(-time.Hour), at.Add(2*time.Hour), 5, true)
+	if len(top) != 1 || top[0].Plays != 4 {
+		t.Fatalf("top %+v", top)
 	}
 }

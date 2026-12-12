@@ -29,6 +29,9 @@ func (h *Hub) run(src store.Source) {
 		h.Log.Warn("unknown source kind", "kind", src.Kind, "source", src.ID)
 		return
 	}
+	if k.Import {
+		return
+	}
 	ctx, cancel := context.WithCancel(h.ctx)
 	r := &running{src: src, cancel: cancel, done: make(chan struct{})}
 	r.state = source.Waiting
@@ -97,6 +100,9 @@ func (h *Hub) Sources(ctx context.Context) ([]SourceInfo, error) {
 	for _, s := range srcs {
 		k, _ := source.Get(s.Kind)
 		info := SourceInfo{Source: s, Name: k.Label, State: "off"}
+		if k.Import {
+			info.State = "import"
+		}
 		if r := h.running[s.ID]; r != nil {
 			info.State, info.Detail = r.state, r.detail
 			_, info.Hook = r.impl.(source.Hook)
@@ -113,7 +119,7 @@ func (h *Hub) Sources(ctx context.Context) ([]SourceInfo, error) {
 // given next with Submit.
 func (h *Hub) AddSource(ctx context.Context, kind, label string) (int64, error) {
 	k, ok := source.Get(kind)
-	if !ok {
+	if !ok || k.Import {
 		return 0, fmt.Errorf("%w: no source kind %q", ErrInvalid, kind)
 	}
 	if label == "" {

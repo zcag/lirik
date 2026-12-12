@@ -127,14 +127,20 @@ has its entry changed. `DELETE /api/v1/lyrics/list` with the song closes its ent
 
 `GET /api/v1/history?since=&until=` is every play started in the span (RFC 3339 times or dates; the last week by default),
 oldest first: the source, player, device, the track, what it played from, `startedAt`, `endedAt`, `listenedMs` (time really
-playing), `startPositionMs`, `maxPositionMs`, `pauses` and `seeks`.
+playing), `startPositionMs`, `maxPositionMs`, `pauses` and `seeks`. It is not paged or capped: a year of plays comes in one
+answer; ask for shorter spans to read less at a time.
 
-`GET /api/v1/history/top?since=&until=&limit=` is `{"songs": [...], "artists": [...]}`, by time listened.
+Plays imported from a YouTube watch history (`sourceKind` `youtube-history`, see `lirik import youtube`) have no listening
+data: `listenedMs` is an estimate, the video's length or the time until the next video started, whichever is shorter.
+
+`GET /api/v1/history/top?since=&until=&limit=&by=` is `{"songs": [...], "artists": [...]}`, by time listened, or by how
+often played with `by=plays`. Only plays listened to for 30 seconds or more count.
 
 ## Sources
 
 `GET /api/v1/kinds` lists what lirik can read, with each one's setup form. `GET /api/v1/sources` lists the connected ones with
-`state` (connected, waiting, failed, off) and `detail`; a source waiting on you has `setup`.
+`state` (connected, waiting, failed, off, or import for one that only holds imported plays) and `detail`; a source waiting
+on you has `setup`.
 
 `POST /api/v1/sources` `{"kind": "spotify", "label": "Spotify"}` connects one. `POST /api/v1/sources/{id}/setup` answers its
 form. `PATCH /api/v1/sources/{id}` `{"label": "...", "enabled": false}`, `DELETE /api/v1/sources/{id}`.

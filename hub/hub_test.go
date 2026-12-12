@@ -10,6 +10,7 @@ import (
 
 	"github.com/zcag/lirik/now"
 	_ "github.com/zcag/lirik/source/demo"
+	"github.com/zcag/lirik/source/ythistory"
 	"github.com/zcag/lirik/store"
 )
 
@@ -110,5 +111,24 @@ func TestOwnLyricsWinAndCloseTheList(t *testing.T) {
 	}
 	if own := h.Own(); len(own) != 1 || own[0].Title != p.Track.Title {
 		t.Fatalf("own after drop %+v", own)
+	}
+}
+
+func TestImportSourcesNeverRun(t *testing.T) {
+	h := start(t)
+	ctx := context.Background()
+	if _, err := h.AddSource(ctx, ythistory.Kind, ""); err == nil {
+		t.Fatal("connected an import source from the app")
+	}
+	id, err := h.Store.SourceOfKind(ctx, ythistory.Kind, "YouTube history")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.UpdateSource(ctx, id, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	srcs, _ := h.Sources(ctx)
+	if len(srcs) != 1 || srcs[0].State != "import" || srcs[0].Name != "YouTube history" || h.running[id] != nil {
+		t.Fatalf("sources %+v", srcs)
 	}
 }

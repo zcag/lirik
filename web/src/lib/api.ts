@@ -179,7 +179,7 @@ export interface Source {
   enabled: boolean
   createdAt: string
   name: string
-  state: 'connected' | 'waiting' | 'failed' | 'off'
+  state: 'connected' | 'waiting' | 'failed' | 'off' | 'import'
   detail?: string
   setup?: { message: string; fields: Field[] }
   hook?: boolean

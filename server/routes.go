@@ -186,11 +186,12 @@ func (s *Server) routes() {
 		if n <= 0 || n > 200 {
 			n = 20
 		}
-		songs, err := s.Hub.Store.TopSongs(r.Context(), since, until, n)
+		byPlays := r.URL.Query().Get("by") == "plays"
+		songs, err := s.Hub.Store.TopSongs(r.Context(), since, until, n, byPlays)
 		if err != nil {
 			return nil, err
 		}
-		artists, err := s.Hub.Store.TopArtists(r.Context(), since, until, n)
+		artists, err := s.Hub.Store.TopArtists(r.Context(), since, until, n, byPlays)
 		return map[string]any{"songs": songs, "artists": artists}, err
 	})
 

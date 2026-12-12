@@ -228,6 +228,19 @@ Every track any player played, from its first second to the next song: where, on
 it got, its pauses and seeks. Top songs and artists by time listened. Nothing expires; `lirik backup FILE` writes a
 consistent copy of the database, and the API hands the plays to anything that wants them.
 
+The years before lirik come from YouTube: export your watch history with [Google Takeout](https://takeout.google.com)
+(YouTube and YouTube Music, history, JSON) and bring its songs in.
+
+```sh
+lirik import youtube --history watch-history.json --songs identified.jsonl --since 2020-01-01
+```
+
+lirik decides which videos are songs the way it does for what plays now. `--songs` is a file of `lirik identify` output to
+reuse; videos not in it are looked up when they were played twice or more or on YouTube Music (four at a time), and what is
+found is added to the file. `--offline` looks nothing up, `--dry-run` saves nothing. The plays land under a YouTube history
+source. Takeout keeps when a video started but not how long it played, so a play counts as listened to the end, or until
+the next video started if that came sooner. Running it again adds only what is new.
+
 ## Install
 
 Try it with the demo player, nothing else needed:
