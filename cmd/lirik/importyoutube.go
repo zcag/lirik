@@ -38,7 +38,8 @@ func ytImportFlags(fs *flag.FlagSet) *ytImport {
 // history as plays of the YouTube history source. Takeout keeps when a
 // video started, not how long it played, so a play counts as listened to
 // the end or until the next video started, whichever came first. Running it
-// again adds only what is new.
+// again adds only what is new, and a watch a live source already logged is
+// left out.
 func importYouTube(ctx context.Context, st *store.Store, o *ytImport) error {
 	if o.history == "" {
 		return errors.New("lirik import youtube --history watch-history.json [--songs identified.jsonl] [--since DATE] [--until DATE] [--offline] [--dry-run]")
@@ -87,7 +88,7 @@ func importYouTube(ctx context.Context, st *store.Store, o *ytImport) error {
 	for _, y := range slices.Sorted(maps.Keys(byYear)) {
 		added := 0
 		if !o.dryRun {
-			if added, err = st.AddPlays(ctx, byYear[y]); err != nil {
+			if added, err = st.AddPlays(ctx, byYear[y], 2*time.Minute); err != nil {
 				return err
 			}
 		}

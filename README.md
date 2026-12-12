@@ -239,7 +239,8 @@ lirik decides which videos are songs the way it does for what plays now. `--song
 reuse; videos not in it are looked up when they were played twice or more or on YouTube Music (four at a time), and what is
 found is added to the file. `--offline` looks nothing up, `--dry-run` saves nothing. The plays land under a YouTube history
 source. Takeout keeps when a video started but not how long it played, so a play counts as listened to the end, or until
-the next video started if that came sooner. Running it again adds only what is new.
+the next video started if that came sooner. Running it again adds only what is new, and a video a live player already
+logged within two minutes of the same start is not added twice.
 
 ## Install
 

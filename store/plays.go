@@ -68,16 +68,19 @@ func (s *Store) SavePlay(ctx context.Context, p *Play) error {
 	return err
 }
 
-// AddPlays saves the plays not kept yet, a play being kept when its source
-// has one with the same start and track, and says how many it saved.
-func (s *Store) AddPlays(ctx context.Context, ps []Play) (int, error) {
+// AddPlays saves the plays not kept yet and says how many it saved. A play
+// is kept when its source has one with the same start and track, or another
+// source logged the same track starting within near of it.
+func (s *Store) AddPlays(ctx context.Context, ps []Play, near time.Duration) (int, error) {
 	n := 0
 	err := s.tx(ctx, func(t *sql.Tx) error {
 		for i := range ps {
 			p := &ps[i]
+			at := ms(p.StartedAt)
 			var kept bool
-			if err := t.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM plays WHERE started_at = ? AND source_id = ? AND track_id = ?)`,
-				ms(p.StartedAt), p.SourceID, p.TrackID).Scan(&kept); err != nil {
+			if err := t.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM plays WHERE started_at BETWEEN ? AND ? AND track_id = ?
+				AND (source_id = ? AND started_at = ? OR source_id != ? AND track_id != ''))`,
+				at-near.Milliseconds(), at+near.Milliseconds(), p.TrackID, p.SourceID, at, p.SourceID).Scan(&kept); err != nil {
 				return err
 			}
 			if kept {

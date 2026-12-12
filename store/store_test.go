@@ -83,18 +83,26 @@ func TestAddPlaysKeepsOneOfEach(t *testing.T) {
 			Title: "Paper Lanterns", Artists: []string{"The Night Shift"}, DurationMs: 180000, StartedAt: start, LastSeenAt: end, EndedAt: &end, ListenedMs: 180000}
 	}
 	batch := []Play{play("AAAAAAAAAA1", at), play("AAAAAAAAAA1", at.Add(time.Hour)), play("BBBBBBBBBB2", at)}
-	if n, err := s.AddPlays(ctx, batch); err != nil || n != 3 {
+	if n, err := s.AddPlays(ctx, batch, time.Minute); err != nil || n != 3 {
 		t.Fatalf("first import saved %d, %v", n, err)
 	}
-	if n, err := s.AddPlays(ctx, []Play{play("AAAAAAAAAA1", at), play("CCCCCCCCCC3", at)}); err != nil || n != 1 {
+	if n, err := s.AddPlays(ctx, []Play{play("AAAAAAAAAA1", at), play("CCCCCCCCCC3", at)}, time.Minute); err != nil || n != 1 {
 		t.Fatalf("second import saved %d, %v", n, err)
 	}
+	live := play("DDDDDDDDDD4", at.Add(30*time.Second))
+	live.SourceID, live.SourceKind = src+1, "player"
+	if err := s.SavePlay(ctx, &live); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.AddPlays(ctx, []Play{play("DDDDDDDDDD4", at), play("DDDDDDDDDD4", at.Add(-time.Hour))}, time.Minute); n != 1 {
+		t.Fatalf("saved %d next to a live play", n)
+	}
 	ps, _ := s.Plays(ctx, at.Add(-time.Hour), at.Add(2*time.Hour))
-	if len(ps) != 4 {
+	if len(ps) != 6 {
 		t.Fatalf("%d plays kept", len(ps))
 	}
 	top, _ := s.TopSongs(ctx, at.Add(-time.Hour), at.Add(2*time.Hour), 5, true)
-	if len(top) != 1 || top[0].Plays != 4 {
+	if len(top) != 1 || top[0].Plays != 6 {
 		t.Fatalf("top %+v", top)
 	}
 }

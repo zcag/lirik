@@ -41,7 +41,8 @@ const usage = `lirik: what plays on every player you have, with its lyrics in ti
                          bring the songs of a Google Takeout YouTube watch history into the history: --songs is lirik identify
                          output to reuse (what it looks up is added to it), videos not in it are looked up when played twice or
                          more or on YouTube Music, never with --offline. Takeout has no listening time, so a play counts as
-                         listened to the end or until the next video started. Running it again adds only what is new.
+                         listened to the end or until the next video started. Running it again adds only what is new, and
+                         a video a live player already logged is not added twice.
 
 Settings come from flags or the environment:
   --addr / LIRIK_ADDR              where to listen (default :8740)
