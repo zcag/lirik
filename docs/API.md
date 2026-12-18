@@ -196,7 +196,11 @@ is on HTTPS and the browser allows third-party cookies.
   load and whenever any of them changes. `playing` is whether a player has a session (paused counts). Signed out it shows only
   an "Open lirik to sign in" link, with `playing: false` and `signedIn: false`; signing in in that tab signs the card in as
   soon as it is looked at again.
-- `--embed-origins` (`LIRIK_EMBED_ORIGINS`) lists the origins allowed to frame it, sent as `Content-Security-Policy:
+- `/nowplaying/embed` is the same card for anyone: what [the public page](#the-public-page) shows, through its endpoints,
+  with the keys unlocking gave as `?k=` and `?c=` (none while it has no passcode); controls only with the controls' key.
+  `signedIn` is always true there, and `playing` is false while the page is off or locked. Expose it on a public proxy with
+  the public page's paths.
+- `--embed-origins` (`LIRIK_EMBED_ORIGINS`) lists the origins allowed to frame either card, sent as `Content-Security-Policy:
   frame-ancestors`; without it any page may.
 
 ```html

@@ -1,19 +1,24 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { api } from '../lib/api'
+  import { api, NOW_PLAYING, playerApi } from '../lib/api'
   import Icon from '../lib/common/Icon.svelte'
   import PlayerCard from '../lib/player/PlayerCard.svelte'
-  import { current, followPlayer, player } from '../lib/player.svelte'
+  import { controlThrough, current, followPlayer, player, setPlayer } from '../lib/player.svelte'
   import { href } from '../lib/router.svelte'
+  import { followShare, withKey } from '../lib/share'
 
   // The card another page frames (docs/API.md, Embedding): it tells the
   // page its height, whether it is signed in and whether anything plays.
+  // Under /nowplaying it is the public page's card: what the share shows,
+  // with the keys k and c it was given, for anyone; signedIn is then
+  // always true, since nobody signs in there.
   const q = new URLSearchParams(location.search)
+  const shared = location.pathname.startsWith(NOW_PLAYING + '/')
   const root = document.documentElement
   let theme = $state(root.dataset.theme)
   const surface = $derived(root.dataset.bg === 'transparent' ? 'none' : theme === 'light' ? 'light' : 'dark')
 
-  let owner = $state<boolean>()
+  let owner = $state<boolean | undefined>(shared || undefined)
   let box = $state<HTMLElement>()
   let height = $state(0)
 
@@ -24,21 +29,27 @@
       .catch(() => (owner = false))
 
   onMount(() => {
+    const system = matchMedia('(prefers-color-scheme: dark)')
+    const follow = () => !q.get('theme') && (theme = root.dataset.theme = system.matches ? 'dark' : 'light')
+    system.addEventListener('change', follow)
+    if (shared) return () => system.removeEventListener('change', follow)
     check()
     const again = () => document.visibilityState === 'visible' && owner === false && check()
     addEventListener('focus', again)
     document.addEventListener('visibilitychange', again)
-    const system = matchMedia('(prefers-color-scheme: dark)')
-    const follow = () => !q.get('theme') && (theme = root.dataset.theme = system.matches ? 'dark' : 'light')
-    system.addEventListener('change', follow)
     return () => {
+      system.removeEventListener('change', follow)
       removeEventListener('focus', again)
       document.removeEventListener('visibilitychange', again)
-      system.removeEventListener('change', follow)
     }
   })
 
   $effect(() => {
+    if (shared) {
+      const c = q.get('c') ?? ''
+      controlThrough((_, cmd) => playerApi.controlShared(c, cmd))
+      return followShare(q.get('k') ?? '', c, (p, keys) => setPlayer(p.view ? withKey(p.view, keys) : { sessions: [], now: new Date().toISOString() }))
+    }
     if (owner) return followPlayer(() => (owner = false))
   })
 
@@ -63,7 +74,7 @@
   {#if owner === false}
     <a class="signin" href="/" target="_blank" rel="noopener"><Icon name="music" size={16} /> Open lirik to sign in</a>
   {:else if owner && player.loaded}
-    <PlayerCard open="/{href('now')}" {surface} />
+    <PlayerCard open={shared ? NOW_PLAYING : `/${href('now')}`} {surface} />
   {/if}
 </div>
 

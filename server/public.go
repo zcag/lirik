@@ -156,8 +156,10 @@ func (s *Server) webRoutes() {
 		switch name {
 		case strings.TrimPrefix(PublicPath, "/"):
 			name = "nowplaying.html"
-		case strings.TrimPrefix(EmbedPath, "/"):
+		case strings.TrimPrefix(EmbedPath, "/"), strings.TrimPrefix(PublicPath+EmbedPath, "/"):
 			name = "embed.html"
+		}
+		if name == "embed.html" {
 			w.Header().Set("Cache-Control", "no-cache")
 			if len(s.EmbedOrigins) > 0 {
 				w.Header().Set("Content-Security-Policy", "frame-ancestors 'self' "+strings.Join(s.EmbedOrigins, " "))

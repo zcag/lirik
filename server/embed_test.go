@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -36,16 +37,19 @@ func embedTest(t *testing.T, origins ...string) (*httptest.Server, string) {
 }
 
 func TestEmbedMayBeFramedOnlyByItsOrigins(t *testing.T) {
-	srv, _ := embedTest(t, "https://home.example.com")
-	res, err := http.Get(srv.URL + "/embed?theme=dark")
-	if err != nil {
-		t.Fatal(err)
+	srv, _ := embedTest(t, "https://home.example.com", "http://guests.example")
+	for _, path := range []string{"/embed?theme=dark", "/nowplaying/embed", "/embed.html"} {
+		res, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if got := res.Header.Get("Content-Security-Policy"); got != "frame-ancestors 'self' https://home.example.com http://guests.example" || string(body) != "card" {
+			t.Errorf("%s: CSP %q, body %q", path, got, body)
+		}
 	}
-	res.Body.Close()
-	if got := res.Header.Get("Content-Security-Policy"); got != "frame-ancestors 'self' https://home.example.com" {
-		t.Errorf("embed CSP = %q", got)
-	}
-	res, _ = http.Get(srv.URL + "/")
+	res, _ := http.Get(srv.URL + "/")
 	res.Body.Close()
 	if got := res.Header.Get("Content-Security-Policy"); got != "" {
 		t.Errorf("the app has a CSP %q; only the embed should", got)

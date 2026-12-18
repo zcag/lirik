@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { NOW_PLAYING, playerApi, type PlayerPage, type PlayerView } from '../lib/api'
+  import { playerApi, type PlayerPage } from '../lib/api'
+  import { followShare, withKey } from '../lib/share'
   import Icon from '../lib/common/Icon.svelte'
   import PlayerStage from '../lib/player/PlayerStage.svelte'
   import { load, save } from '../lib/local'
@@ -21,12 +22,6 @@
 
   controlThrough((_, c) => playerApi.controlShared(control, c))
 
-  // withKey makes the art addresses carry the keys, since an image is
-  // fetched without the page's script.
-  const withKey = (v: PlayerView, q: string): PlayerView => (q ? { ...v, sessions: v.sessions.map((s) => (s.art ? { ...s, art: `${s.art}?${q}` } : s)) } : v)
-
-  const query = (k: string, c: string) => new URLSearchParams(Object.entries({ k, c }).filter(([, v]) => v)).toString()
-
   function show(p: PlayerPage, q: string) {
     phase = p.state
     controls = p.controls
@@ -34,46 +29,18 @@
   }
   untrack(() => show(first, ''))
 
-  // The stream pings every 25 s; one quiet for longer died without a word
-  // (a sleep, a network change), so it is opened again.
-  const QUIET = 60_000
-  let generation = $state(0)
-
   $effect(() => {
     const k = key
     const c = control
-    void generation
     if (!k && !c && untrack(() => phase) === 'locked') return
-    const q = query(k, c)
-    const es = new EventSource(`${NOW_PLAYING}/live${q ? `?${q}` : ''}`)
-    let heard = Date.now()
-    const stale = () => es.readyState !== EventSource.CLOSED && Date.now() - heard > QUIET && generation++
-    const watch = setInterval(stale, 15_000)
-    const visible = () => document.visibilityState === 'visible' && (stale() || es.readyState === EventSource.CLOSED) && generation++
-    document.addEventListener('visibilitychange', visible)
-    es.addEventListener('ping', () => (heard = Date.now()))
-    es.onopen = () => (heard = Date.now())
-    es.onmessage = (e) => {
-      heard = Date.now()
-      let p: PlayerPage
-      try {
-        p = JSON.parse(e.data)
-      } catch {
-        return
-      }
+    return followShare(k, c, (p, q) => {
       if (c && p.controls !== 'on') forget()
       if (p.state === 'locked' && k) {
         save(keyName, undefined)
         key = ''
       }
       show(p, q)
-      if (p.state === 'locked') es.close()
-    }
-    return () => {
-      clearInterval(watch)
-      document.removeEventListener('visibilitychange', visible)
-      es.close()
-    }
+    })
   })
 
   function forget() {
