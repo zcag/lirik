@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { FlagLyrics, LyricsProblem, Playing } from '../api'
   import Icon from '../common/Icon.svelte'
+  import { popover } from '../common/popover'
   import { fmtTime, positionOf } from '../player.svelte'
   import { toast, toastError } from '../ui.svelte'
 
@@ -60,17 +61,6 @@
     }
   }
 
-  $effect(() => {
-    if (!open) return
-    const away = (e: PointerEvent) => !box?.contains(e.target as Node) && (open = false)
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), (open = false))
-    window.addEventListener('pointerdown', away, true)
-    window.addEventListener('keydown', esc, true)
-    return () => {
-      window.removeEventListener('pointerdown', away, true)
-      window.removeEventListener('keydown', esc, true)
-    }
-  })
 </script>
 
 <div class="flag" bind:this={box}>
@@ -84,8 +74,8 @@
   >
     <Icon name="flag" size={18} />
   </button>
-  {#if open}
-    <form class="card" aria-label="Flag the lyrics" onsubmit={submit}>
+  {#if open && box}
+    <form class="card" use:popover={{ anchor: box, close: () => (open = false) }} aria-label="Flag the lyrics" onsubmit={submit}>
       <p class="head">{flag ? 'Flagged' : "What's wrong with the lyrics?"}</p>
       <div class="problems" role="radiogroup" aria-label="Problem">
         {#each PROBLEMS as p (p.id)}
@@ -114,10 +104,8 @@
     position: relative;
   }
   .card {
-    position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
-    z-index: 2;
+    z-index: var(--z-pop);
+    overflow-y: auto;
     display: grid;
     gap: 12px;
     width: min(320px, calc(100vw - 32px));

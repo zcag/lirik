@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Playing } from '../api'
   import Icon from '../common/Icon.svelte'
+  import { popover } from '../common/popover'
   import { asking, extras, extrasWanted, setExtras, type Reading } from '../extras.svelte'
 
   let { s }: { s: Playing } = $props()
@@ -25,25 +26,14 @@
   })()
   const lang = (code?: string) => (code ? (names?.of(code) ?? code) : '')
 
-  $effect(() => {
-    if (!open) return
-    const away = (e: PointerEvent) => !box?.contains(e.target as Node) && (open = false)
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), (open = false))
-    window.addEventListener('pointerdown', away, true)
-    window.addEventListener('keydown', esc, true)
-    return () => {
-      window.removeEventListener('pointerdown', away, true)
-      window.removeEventListener('keydown', esc, true)
-    }
-  })
 </script>
 
 <div class="extras" bind:this={box}>
   <button class="ctl" class:on aria-expanded={open} aria-label="Translation and pronunciation" title="Translation and pronunciation" onclick={() => (open = !open)}>
     <Icon name="translate" size={18} />
   </button>
-  {#if open}
-    <div class="card" role="dialog" aria-label="Translation and pronunciation">
+  {#if open && box}
+    <div class="card" use:popover={{ anchor: box, close: () => (open = false) }} role="dialog" aria-label="Translation and pronunciation">
       <div class="row">
         <span>Translation</span>
         <button role="switch" class="chip" aria-checked={extras.translation} onclick={() => setExtras('translation', !extras.translation)}>{extras.translation ? 'On' : 'Off'}</button>
@@ -98,10 +88,7 @@
     opacity: 1;
   }
   .card {
-    position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
-    z-index: 2;
+    z-index: var(--z-pop);
     display: grid;
     gap: 10px;
     width: min(340px, calc(100vw - 32px));
