@@ -145,6 +145,8 @@ export interface PlayerShare {
   on: boolean
   passcode: boolean
   controls: boolean
+  key?: string
+  controlKey?: string
 }
 
 // PlayerPage is what that page gets: the player when open, else that it

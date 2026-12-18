@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"io/fs"
 	"net/http"
@@ -122,5 +123,38 @@ func TestOtherSitesCannotChangeThingsWithTheCookie(t *testing.T) {
 	}
 	if code := post("cross-site", byToken); code != http.StatusNoContent {
 		t.Errorf("a token from anywhere got %d, want 204", code)
+	}
+}
+
+func TestTheOwnerGetsALinkKeyForThePublicControls(t *testing.T) {
+	srv, tok := embedTest(t)
+	call := func(method, path, body string, out any) {
+		t.Helper()
+		req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+tok)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if err := json.NewDecoder(res.Body).Decode(out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var share hub.ShareInfo
+	call(http.MethodPut, "/api/v1/share", `{"passcode":"","controlPasscode":"2468"}`, &share)
+	if share.ControlKey == "" || share.ControlKey == "2468" {
+		t.Fatalf("control key %q", share.ControlKey)
+	}
+	var keys hub.Keys
+	call(http.MethodPost, "/nowplaying/unlock", `{"passcode":"2468"}`, &keys)
+	if keys.Control != share.ControlKey {
+		t.Errorf("unlocking gives %q, the owner was shown %q", keys.Control, share.ControlKey)
+	}
+	var page struct{ Controls string }
+	call(http.MethodGet, "/nowplaying/state?c="+share.ControlKey, "", &page)
+	if page.Controls != "on" {
+		t.Errorf("a page with the key in its address has controls %q, want on", page.Controls)
 	}
 }

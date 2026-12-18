@@ -39,11 +39,15 @@ type shareState struct {
 	tries map[string][]time.Time
 }
 
-// ShareInfo is the public page as its owner sees it.
+// ShareInfo is the public page as its owner sees it. Key and ControlKey
+// are what unlocking with its passcodes gives (the same until a passcode
+// changes), for links that open the page, or its controls, without one.
 type ShareInfo struct {
-	On       bool `json:"on"`
-	Passcode bool `json:"passcode"`
-	Controls bool `json:"controls"`
+	On         bool   `json:"on"`
+	Passcode   bool   `json:"passcode"`
+	Controls   bool   `json:"controls"`
+	Key        string `json:"key,omitempty"`
+	ControlKey string `json:"controlKey,omitempty"`
 }
 
 // ShareRequest turns the page on. Passcode, when given, replaces the one
@@ -65,7 +69,7 @@ func (h *Hub) shared(ctx context.Context) (share, bool, error) {
 
 func (h *Hub) Share(ctx context.Context) (ShareInfo, error) {
 	sh, on, err := h.shared(ctx)
-	return ShareInfo{On: on, Passcode: sh.Hash != "", Controls: sh.Control != ""}, err
+	return ShareInfo{On: on, Passcode: sh.Hash != "", Controls: sh.Control != "", Key: sh.key(), ControlKey: sh.controlKey()}, err
 }
 
 func (h *Hub) SetShare(ctx context.Context, req ShareRequest) (ShareInfo, error) {
