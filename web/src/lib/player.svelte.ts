@@ -1,4 +1,5 @@
-import { playerApi, type MediaCommand, type Playing, type PlayerView } from './api'
+import { ApiError, playerApi, type MediaCommand, type Playing, type PlayerView } from './api'
+import type { IconName } from './common/Icon.svelte'
 import { toastError } from './ui.svelte'
 
 // player holds what plays on every source as the server last said; skew is
@@ -26,6 +27,27 @@ export function setPlayer(v: PlayerView) {
 export async function loadPlayer() {
   const v = await playerApi.get().catch(() => undefined)
   if (v) setPlayer(v)
+}
+
+// followPlayer keeps player live from the owner's stream until the
+// returned stop is called; signedOut runs when lirik turns the owner away.
+export function followPlayer(signedOut?: () => void): () => void {
+  let es: EventSource | undefined
+  let retry: ReturnType<typeof setTimeout>
+  const open = () => {
+    es = new EventSource('/api/v1/player/live')
+    es.onmessage = (e) => setPlayer(JSON.parse(e.data))
+    es.onerror = () => {
+      es?.close()
+      retry = setTimeout(open, 3000)
+    }
+  }
+  open()
+  playerApi.refresh().catch((e) => e instanceof ApiError && e.status === 401 && signedOut?.())
+  return () => {
+    clearTimeout(retry)
+    es?.close()
+  }
 }
 
 // current is the session the user picked, else the one the server ranks
@@ -92,6 +114,16 @@ export const togglePlay = (s: Playing) => control(s, { op: s.playing ? 'pause' :
 export function artists(s: Playing): string {
   return (s.track.artists ?? []).join(', ')
 }
+
+const DEVICE_ICON: Record<string, IconName> = { computer: 'monitor', phone: 'phone', speaker: 'speaker', tv: 'monitor', car: 'car' }
+export const deviceIcon = (s: Playing): IconName => DEVICE_ICON[s.deviceKind ?? ''] ?? 'music'
+
+const FROM_KIND: Record<string, string> = { playlist: 'Playlist', artist: 'Artist', show: 'Show', station: 'Station' }
+export const fromWords = (s: Playing) => (s.from?.name ? `${FROM_KIND[s.from.kind] ?? 'Album'} · ${s.from.name}` : s.track.album)
+
+// lyricsFit says whether lyrics belong on screen: they are found or being
+// looked for, and the track is not an ad or talk.
+export const lyricsFit = (s: Playing) => !['ad', 'talk'].includes(s.track.kind ?? '') && (s.lyricsState === 'looking' || !!s.lyrics)
 
 export function fmtTime(ms: number): string {
   const t = Math.max(0, Math.floor(ms / 1000))

@@ -137,6 +137,13 @@ The player itself has a **car style** for reading from across a room, text sizes
 
 <br clear="right"/>
 
+### A card for your other pages
+
+`/embed` is the player as a small card to put in an `<iframe>` on a page of your own, such as a home dashboard: the song,
+the lines around the one sung now, and play, pause and skip. It is yours only, signed in like the web app, and it tells the
+page around it how tall it is and whether anything plays. Allow the pages that may frame it with `--embed-origins`; the
+details are in [the API reference](docs/API.md#embedding).
+
 ## In your terminal
 
 ```console
@@ -267,6 +274,7 @@ lirik serve --addr :8740 --data ~/.local/share/lirik --public-url https://lirik.
 | `--public-url` | `LIRIK_PUBLIC_URL` | lirik's address as your browser reaches it; Spotify's sign-in comes back there |
 | `--trust` | `LIRIK_TRUST` | networks that count as you without a token (your home network, a tailnet), comma-separated CIDRs |
 | `--proxies` | `LIRIK_PROXIES` | reverse proxies whose `X-Forwarded-For` lirik believes |
+| `--embed-origins` | `LIRIK_EMBED_ORIGINS` | origins whose pages may frame the [embed card](docs/API.md#embedding), comma-separated (`https://home.example.com`); any page may without |
 | `--extras-url` | `LIRIK_EXTRAS_URL` | an OpenAI-compatible endpoint (up to `/v1`) for [translations and readings](#translation-reading-and-notes); off without one |
 | `--extras-model` | `LIRIK_EXTRAS_MODEL` | the model it runs |
 | `--extras-key` | `LIRIK_EXTRAS_KEY` | its API key, when it needs one |

@@ -19,6 +19,7 @@ import (
 const (
 	ArtPath    = "/api/v1/player/art/"
 	PublicPath = "/nowplaying"
+	EmbedPath  = "/embed"
 )
 
 func (s *Server) routes() {
@@ -288,8 +289,7 @@ func (s *Server) routes() {
 		if _, ok := s.Hub.Store.CheckToken(r.Context(), req.Token); !ok {
 			return nil, fmt.Errorf("%w: unknown token", hub.ErrForbidden)
 		}
-		http.SetCookie(w, &http.Cookie{Name: cookie, Value: req.Token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
-			Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: 400 * 24 * 3600})
+		setCookie(w, r, req.Token)
 		return nil, nil
 	})
 	s.open("POST /api/v1/logout", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -298,6 +298,11 @@ func (s *Server) routes() {
 	})
 	s.open("GET /api/v1/me", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		_, ok := s.who(r)
+		if c, err := r.Cookie(cookie); err == nil && bearer(r) == "" {
+			if _, valid := s.Hub.Store.CheckToken(r.Context(), c.Value); valid {
+				setCookie(w, r, c.Value)
+			}
+		}
 		return map[string]bool{"owner": ok}, nil
 	})
 

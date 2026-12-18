@@ -3,8 +3,10 @@
 Everything lirik's own screens do goes through this API. JSON in and out; errors are `{"error": "..."}` with a fitting status.
 
 **Auth.** Send a token as `Authorization: Bearer TOKEN` (make one with `lirik token NAME`, or under Settings). The web app signs in
-with the same token and keeps it in a cookie. Requests from a network given with `--trust` need none. The public page and the
-report hooks have their own credentials, below.
+with the same token and keeps it in a cookie (over HTTPS `SameSite=None`, so the [embed card](#embedding) on another site is
+signed in too); requests that sign in with the cookie or a trusted network may change things only from lirik's own pages
+(other sites get 403). Requests from a network given with `--trust` need none. The public page and the report hooks have their
+own credentials, below.
 
 ## Now playing
 
@@ -180,6 +182,34 @@ Any player of your own reports to a **Report hook** source. Post to its path wit
 `POST /nowplaying/unlock` `{"passcode"}` gives `{"key", "control"}`; `POST /nowplaying/control` and `/nowplaying/flag` take
 `control`. `POST /nowplaying/extras` `{"k", "c"}` makes the [extras](#extras) of the song the page shows. The owner turns it on with `PUT /api/v1/share` `{"passcode": "...", "controlPasscode": "..."}` (`""` for none) and
 off with `DELETE /api/v1/share`.
+
+## Embedding
+
+`/embed` is the player as a card for an `<iframe>` on another page: cover, title, artists, device, the lyric lines around the
+one sung now, progress, and previous, play or pause and next (only what the player can do). The cover and title open the full
+player in a new tab. It is the owner's, signed in like the web app; a frame on another site gets the cookie only when lirik
+is on HTTPS and the browser allows third-party cookies.
+
+- `theme=light|dark` (the system's by default) and `bg=transparent`: no frame or backdrop of its own, drawn in the theme's
+  ink on the page's own background.
+- It posts `{"lirik": "embed", "height": PX, "playing": BOOL, "signedIn": BOOL}` to the page around it (`window.parent`) on
+  load and whenever any of them changes. `playing` is whether a player has a session (paused counts). Signed out it shows only
+  an "Open lirik to sign in" link, with `playing: false` and `signedIn: false`; signing in in that tab signs the card in as
+  soon as it is looked at again.
+- `--embed-origins` (`LIRIK_EMBED_ORIGINS`) lists the origins allowed to frame it, sent as `Content-Security-Policy:
+  frame-ancestors`; without it any page may.
+
+```html
+<iframe id="lirik" src="https://lirik.example.com/embed?theme=dark" style="border:0;width:100%;height:0"></iframe>
+<script>
+  addEventListener('message', (e) => {
+    if (e.origin !== 'https://lirik.example.com' || e.data?.lirik !== 'embed') return
+    const f = document.getElementById('lirik')
+    f.style.height = e.data.height + 'px'
+    f.hidden = !e.data.playing && e.data.signedIn
+  })
+</script>
+```
 
 ## MCP
 

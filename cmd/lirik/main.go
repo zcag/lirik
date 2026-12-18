@@ -9,6 +9,7 @@ import (
 	"net/http"
 	_ "net/http/pprof"
 	"net/netip"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -50,6 +51,8 @@ Settings come from flags or the environment:
   --public-url / LIRIK_PUBLIC_URL  lirik's address as others reach it, for sign-in callbacks
   --trust / LIRIK_TRUST            networks treated as the owner without a token, comma separated CIDRs
   --proxies / LIRIK_PROXIES        reverse proxies whose X-Forwarded-For is believed, comma separated CIDRs
+  --embed-origins / LIRIK_EMBED_ORIGINS  origins whose pages may frame the embed card (/embed), comma separated
+                                   (https://home.example.com); any page may without
   --extras-url / LIRIK_EXTRAS_URL  an OpenAI-compatible endpoint (up to /v1) that makes translations, readings and notes of
                                    lyrics on request; off without one
   --extras-model / LIRIK_EXTRAS_MODEL  the model it runs
@@ -92,6 +95,7 @@ func main() {
 	public := fs.String("public-url", env("LIRIK_PUBLIC_URL", ""), "")
 	trust := fs.String("trust", env("LIRIK_TRUST", ""), "")
 	proxies := fs.String("proxies", env("LIRIK_PROXIES", ""), "")
+	embedOrigins := fs.String("embed-origins", env("LIRIK_EMBED_ORIGINS", ""), "")
 	pprofAddr := fs.String("pprof", env("LIRIK_PPROF", ""), "")
 	ex := &extras.Maker{}
 	fs.StringVar(&ex.URL, "extras-url", env("LIRIK_EXTRAS_URL", ""), "")
@@ -127,7 +131,7 @@ func main() {
 		if *pprofAddr != "" {
 			go func() { fail(http.ListenAndServe(*pprofAddr, nil)) }()
 		}
-		err = serve(ctx, st, *addr, *public, prefixes(*trust), prefixes(*proxies), ex)
+		err = serve(ctx, st, *addr, *public, prefixes(*trust), prefixes(*proxies), origins(*embedOrigins), ex)
 	case "token":
 		if fs.NArg() != 1 {
 			fail(errors.New("lirik token NAME"))
@@ -157,7 +161,7 @@ func main() {
 	}
 }
 
-func serve(ctx context.Context, st *store.Store, addr, public string, trust, proxies []netip.Prefix, ex *extras.Maker) error {
+func serve(ctx context.Context, st *store.Store, addr, public string, trust, proxies []netip.Prefix, embedOrigins []string, ex *extras.Maker) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if toks, err := st.Tokens(ctx); err == nil && len(toks) == 0 && len(trust) == 0 {
 		log.Info("no tokens yet: make one with `lirik token NAME` and sign in to the web app with it")
@@ -166,7 +170,7 @@ func serve(ctx context.Context, st *store.Store, addr, public string, trust, pro
 	if err := h.Start(ctx); err != nil {
 		return err
 	}
-	srv := &server.Server{Hub: h, Log: log, Trusted: trust, Proxies: proxies, Web: web.Dist()}
+	srv := &server.Server{Hub: h, Log: log, Trusted: trust, Proxies: proxies, EmbedOrigins: embedOrigins, Web: web.Dist()}
 	hs := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
@@ -186,6 +190,20 @@ func env(k, def string) string {
 		return v
 	}
 	return def
+}
+
+func origins(list string) []string {
+	var out []string
+	for _, o := range strings.Split(list, ",") {
+		if o = strings.TrimRight(strings.TrimSpace(o), "/"); o == "" {
+			continue
+		}
+		if u, err := url.Parse(o); err != nil || u.Scheme == "" || u.Host == "" || u.Path != "" {
+			fail(fmt.Errorf("%s is not an origin like https://host[:port]", o))
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 func prefixes(list string) []netip.Prefix {

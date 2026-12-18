@@ -222,3 +222,110 @@ a {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* A media surface: a player painted over its cover, in --on-media. */
+.media .ctl {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: color-mix(in oklab, var(--on-media) 78%, transparent);
+  transition:
+    color var(--dur-2),
+    background var(--dur-2),
+    transform var(--dur-2) var(--ease);
+}
+.media .ctl.big {
+  width: var(--skip, 52px);
+  height: var(--skip, 52px);
+  color: var(--on-media);
+}
+@media (pointer: coarse) {
+  .media .ctl {
+    width: 48px;
+    height: 48px;
+  }
+  .media {
+    --skip: 60px;
+  }
+}
+.media .ctl.on {
+  color: var(--art-tint, var(--on-media));
+  position: relative;
+}
+.media .ctl.on::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.media .ctl:disabled {
+  opacity: 0.3;
+}
+.media .ctl:active:not(:disabled) {
+  transform: scale(0.92);
+}
+@media (hover: hover) {
+  .media .ctl:hover:not(:disabled) {
+    color: var(--on-media);
+    background: color-mix(in oklab, var(--on-media) 10%, transparent);
+  }
+}
+.media input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.media input[type='range']:disabled {
+  cursor: default;
+}
+.media input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--on-media) var(--p), color-mix(in oklab, var(--on-media) 22%, transparent) var(--p));
+}
+.media input[type='range']::-moz-range-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--on-media) var(--p), color-mix(in oklab, var(--on-media) 22%, transparent) var(--p));
+}
+.media input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--on-media);
+  opacity: 0;
+  transition: opacity var(--dur-2);
+}
+.media input[type='range']::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--on-media);
+  opacity: 0;
+}
+.media input[type='range']:not(:disabled):is(:focus-visible, :active)::-webkit-slider-thumb {
+  opacity: 1;
+}
+.media input[type='range']:not(:disabled):is(:focus-visible, :active)::-moz-range-thumb {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .media input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
+    opacity: 1;
+  }
+  .media input[type='range']:not(:disabled):hover::-moz-range-thumb {
+    opacity: 1;
+  }
+}

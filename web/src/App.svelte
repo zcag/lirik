@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { fly } from 'svelte/transition'
-  import { api, ApiError, playerApi } from './lib/api'
+  import { api } from './lib/api'
   import Icon, { type IconName } from './lib/common/Icon.svelte'
   import NowPlaying from './lib/player/NowPlaying.svelte'
-  import { setPlayer } from './lib/player.svelte'
+  import { followPlayer } from './lib/player.svelte'
   import { href, router, type Route } from './lib/router.svelte'
   import { dismiss, ui } from './lib/ui.svelte'
   import History from './routes/History.svelte'
@@ -33,23 +33,7 @@
   })
 
   $effect(() => {
-    if (!owner) return
-    let es: EventSource | undefined
-    let retry: ReturnType<typeof setTimeout>
-    const open = () => {
-      es = new EventSource('/api/v1/player/live')
-      es.onmessage = (e) => setPlayer(JSON.parse(e.data))
-      es.onerror = () => {
-        es?.close()
-        retry = setTimeout(open, 3000)
-      }
-    }
-    open()
-    playerApi.refresh().catch((e) => e instanceof ApiError && e.status === 401 && (owner = false))
-    return () => {
-      clearTimeout(retry)
-      es?.close()
-    }
+    if (owner) return followPlayer(() => (owner = false))
   })
 </script>
 

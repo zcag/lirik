@@ -1,14 +1,17 @@
 <script lang="ts">
   import { onDestroy, onMount, type Snippet } from 'svelte'
-  import type { FlagLyrics, MakeExtras, Playing, Repeat } from '../api'
+  import type { FlagLyrics, MakeExtras } from '../api'
   import { askExtras } from '../extras.svelte'
   import LyricsExtras from './LyricsExtras.svelte'
-  import { artColors, type ArtColors } from '../artcolor'
-  import Icon, { type IconName } from '../common/Icon.svelte'
+  import type { ArtColors } from '../artcolor'
+  import Icon from '../common/Icon.svelte'
+  import Backdrop from './Backdrop.svelte'
   import Bars from './Bars.svelte'
   import Lyrics from './Lyrics.svelte'
   import LyricsFlag from './LyricsFlag.svelte'
-  import { artists, canDo, control, current, fmtTime, player, positionOf, ticking, togglePlay } from '../player.svelte'
+  import Scrub from './Scrub.svelte'
+  import Transport from './Transport.svelte'
+  import { artists, canDo, control, current, deviceIcon, fromWords, lyricsFit, player, positionOf, ticking, togglePlay } from '../player.svelte'
   import { load, save } from '../local'
   const native = (window as { lirikNative?: { keepAwake?: (on: boolean) => void; openStage?: () => void } }).lirikNative
 
@@ -22,7 +25,6 @@
   const s = $derived(current())
   let colors = $state<ArtColors>()
   let pos = $state(0)
-  let drag = $state<number>()
   let vol = $state<number>()
   let view = $state<'lyrics' | 'cover'>('lyrics')
   let focus = $state(load('player.focus', false))
@@ -47,18 +49,9 @@
   let volTimer: ReturnType<typeof setTimeout>
 
   const dur = $derived(s?.track.durationMs ?? 0)
-  const shown = $derived(drag ?? pos)
-  const lyricsShown = $derived(!!s && !['ad', 'talk'].includes(s.track.kind ?? '') && (s.lyricsState === 'looking' || !!s.lyrics))
+  const lyricsShown = $derived(!!s && lyricsFit(s))
 
   $effect(() => askExtras(s, make))
-
-  $effect(() => {
-    const art = s?.art
-    if (!art) return void (colors = undefined)
-    let live = true
-    artColors(art).then((c) => live && (colors = c))
-    return () => (live = false)
-  })
 
   let lock: WakeLockSentinel | undefined
   async function awake() {
@@ -85,15 +78,6 @@
     clearTimeout(volTimer)
   })
 
-  const REPEAT_NEXT: Record<Repeat, Repeat> = { off: 'all', all: 'one', one: 'off' }
-  const DEVICE_ICON: Record<string, IconName> = { computer: 'monitor', phone: 'phone', speaker: 'speaker', tv: 'monitor', car: 'car' }
-
-  function seekTo(ms: number) {
-    if (!s) return
-    drag = undefined
-    control(s, { op: 'seek', positionMs: Math.round(ms) })
-  }
-
   function setVolume(v: number) {
     vol = v
     clearTimeout(volTimer)
@@ -101,11 +85,6 @@
       if (s) control(s, { op: 'volume', volume: v })
       vol = undefined
     }, 250)
-  }
-
-  function previous(x: Playing) {
-    if (positionOf(x) > 3000 && canDo(x, 'seek')) control(x, { op: 'seek', positionMs: 0 })
-    else control(x, { op: 'previous' })
   }
 
   function onkey(e: KeyboardEvent) {
@@ -117,22 +96,23 @@
       togglePlay(s)
     } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && canDo(s, 'seek')) {
       e.preventDefault()
-      seekTo(Math.max(0, Math.min(dur, positionOf(s) + (e.key === 'ArrowLeft' ? -10000 : 10000))))
+      control(s, { op: 'seek', positionMs: Math.round(Math.max(0, Math.min(dur, positionOf(s) + (e.key === 'ArrowLeft' ? -10000 : 10000)))) })
     }
   }
-
-  const fromWords = (x: Playing) => (x.from?.name ? `${x.from.kind === 'playlist' ? 'Playlist' : x.from.kind === 'artist' ? 'Artist' : x.from.kind === 'show' ? 'Show' : x.from.kind === 'station' ? 'Station' : 'Album'} · ${x.from.name}` : x.track.album)
 </script>
 
 <svelte:window onkeydown={onkey} />
 
-<div class="stage" class:empty={!s} class:focus={focus && lyricsShown && view === 'lyrics'} class:car class:cover={view === 'cover' || !lyricsShown} style="--lyric-scale: {scale};{colors ? ` --art-base: ${colors.base}; --art-tint: ${colors.accent}` : ''}">
-  {#if s?.art}
-    {#key s.art}
-      <div class="backdrop" aria-hidden="true"><img src={s.art} alt="" /></div>
-    {/key}
-  {/if}
-  <div class="scrim" aria-hidden="true"></div>
+<div
+  class="stage media"
+  class:empty={!s}
+  class:paused={s && !s.playing}
+  class:focus={focus && lyricsShown && view === 'lyrics'}
+  class:car
+  class:cover={view === 'cover' || !lyricsShown}
+  style="--lyric-scale: {scale};{colors ? ` --art-base: ${colors.base}; --art-tint: ${colors.accent}` : ''}"
+>
+  <Backdrop art={s?.art} bind:colors />
 
   <header class="top">
     {#if back}
@@ -191,50 +171,15 @@
         {#if fromWords(s)}<p class="from">{fromWords(s)}</p>{/if}
       </div>
 
-      {#if dur}
-        <div class="scrub">
-          <input
-            type="range"
-            min="0"
-            max={dur}
-            step="1000"
-            value={shown}
-            style="--p: {(shown / dur) * 100}%"
-            disabled={!canDo(s, 'seek')}
-            aria-label="Position"
-            aria-valuetext="{fmtTime(shown)} of {fmtTime(dur)}"
-            oninput={(e) => (drag = Number(e.currentTarget.value))}
-            onchange={(e) => seekTo(Number(e.currentTarget.value))}
-          />
-          <div class="times"><span>{fmtTime(shown)}</span><span>-{fmtTime(dur - shown)}</span></div>
-        </div>
-      {/if}
+      <Scrub {s} {pos} />
 
       {#if s.can.length}
-        <div class="controls">
-          <button class="ctl" class:on={s.shuffle} aria-label="Shuffle" aria-pressed={!!s.shuffle} disabled={!canDo(s, 'shuffle')} onclick={() => control(s, { op: 'shuffle', shuffle: !s.shuffle })}>
-            <Icon name="shuffle" size={20} />
-          </button>
-          <button class="ctl big" aria-label="Previous" disabled={!canDo(s, 'previous') && !canDo(s, 'seek')} onclick={() => previous(s)}><Icon name="skipPrev" size={28} fill stroke={1.2} /></button>
-          <button class="pp" aria-label={s.playing ? 'Pause' : 'Play'} disabled={!canDo(s, s.playing ? 'pause' : 'play')} onclick={() => togglePlay(s)}>
-            <Icon name={s.playing ? 'pause' : 'play'} size={32} fill stroke={0} />
-          </button>
-          <button class="ctl big" aria-label="Next" disabled={!canDo(s, 'next')} onclick={() => control(s, { op: 'next' })}><Icon name="skipNext" size={28} fill stroke={1.2} /></button>
-          <button
-            class="ctl"
-            class:on={s.repeat === 'all' || s.repeat === 'one'}
-            aria-label="Repeat: {s.repeat ?? 'off'}"
-            disabled={!canDo(s, 'repeat')}
-            onclick={() => control(s, { op: 'repeat', repeat: REPEAT_NEXT[s.repeat ?? 'off'] })}
-          >
-            <Icon name={s.repeat === 'one' ? 'repeatOne' : 'repeat'} size={20} />
-          </button>
-        </div>
+        <Transport {s} sides={car ? 'hidden' : true} />
       {/if}
 
       <div class="aux">
         <span class="device" title={s.player}>
-          <Icon name={DEVICE_ICON[s.deviceKind ?? ''] ?? 'music'} size={16} />
+          <Icon name={deviceIcon(s)} size={16} />
           {s.device || s.player}
         </span>
         {#if s.volume !== undefined && canDo(s, 'volume')}
@@ -276,40 +221,6 @@
     background: linear-gradient(var(--art-base, var(--media-bg)), var(--art-base, var(--media-bg))), #000;
     isolation: isolate;
     transition: background calc(var(--dur-5) * 3) var(--ease);
-  }
-  .backdrop {
-    position: absolute;
-    inset: -20%;
-    z-index: -2;
-    animation: fade-in calc(var(--dur-5) * 3) var(--ease);
-  }
-  .backdrop img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    filter: blur(72px) saturate(1.6) brightness(0.62);
-    animation: drift 46s ease-in-out infinite alternate;
-  }
-  @keyframes drift {
-    from {
-      transform: scale(1.1) rotate(0deg) translate(0, 0);
-    }
-    to {
-      transform: scale(1.35) rotate(8deg) translate(-4%, 3%);
-    }
-  }
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-  }
-  .scrim {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background:
-      radial-gradient(120% 90% at 20% 30%, transparent, color-mix(in oklab, var(--art-base, var(--media-bg)) 55%, transparent)),
-      linear-gradient(to bottom, color-mix(in oklab, var(--art-base, var(--media-bg)) 25%, transparent), color-mix(in oklab, var(--art-base, var(--media-bg)) 70%, transparent));
   }
   .top {
     grid-column: 1 / -1;
@@ -369,13 +280,13 @@
   }
   .stage.car {
     --fs-lyric: calc(var(--fs-display) * 1.3);
-  }
-  .car .scrim {
-    background: color-mix(in oklab, var(--art-base, var(--media-bg)) 82%, var(--media-bg));
+    --scrim-paint: color-mix(in oklab, var(--art-base, var(--media-bg)) 82%, var(--media-bg));
+    --fs-times: var(--fs);
+    --pp: 84px;
+    --skip: 72px;
   }
   .car .from,
-  .car .aux,
-  .car .controls .ctl:not(.big) {
+  .car .aux {
     visibility: hidden;
   }
   .car .title {
@@ -383,17 +294,6 @@
   }
   .car .artist {
     font-size: var(--fs-xl);
-  }
-  .car .times {
-    font-size: var(--fs);
-  }
-  .car .pp {
-    width: 84px;
-    height: 84px;
-  }
-  .car .ctl.big {
-    width: 72px;
-    height: 72px;
   }
   .aa {
     font-size: var(--fs-l);
@@ -424,63 +324,6 @@
     width: min(1100px, 100%);
     justify-self: center;
   }
-  @media (pointer: coarse) {
-    .stage :global(.ctl) {
-      width: 48px;
-      height: 48px;
-    }
-    .stage :global(.ctl.big) {
-      width: 60px;
-      height: 60px;
-    }
-  }
-  .stage :global(.ctl) {
-    display: inline-grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    color: color-mix(in oklab, var(--on-media) 78%, transparent);
-    transition:
-      color var(--dur-2),
-      background var(--dur-2),
-      transform var(--dur-2) var(--ease);
-  }
-  .stage :global(.ctl.big) {
-    width: 52px;
-    height: 52px;
-    color: var(--on-media);
-  }
-  .stage :global(.ctl.on) {
-    color: var(--art-tint, var(--on-media));
-    position: relative;
-  }
-  .stage :global(.ctl.on::after) {
-    content: '';
-    position: absolute;
-    bottom: 3px;
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: currentColor;
-  }
-  .stage :global(.ctl:disabled),
-  .pp:disabled {
-    opacity: 0.3;
-  }
-  .stage :global(.ctl:active:not(:disabled)),
-  .pp:active:not(:disabled) {
-    transform: scale(0.92);
-  }
-  @media (hover: hover) {
-    .stage :global(.ctl:hover:not(:disabled)) {
-      color: var(--on-media);
-      background: color-mix(in oklab, var(--on-media) 10%, transparent);
-    }
-    .pp:hover:not(:disabled) {
-      transform: scale(1.04);
-    }
-  }
   .deck {
     align-self: center;
     display: grid;
@@ -504,7 +347,7 @@
     height: 100%;
     object-fit: cover;
   }
-  .stage:has(.pp[aria-label='Play']) .art {
+  .paused .art {
     transform: scale(0.94);
   }
   .meta {
@@ -542,83 +385,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  input[type='range'] {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 100%;
-    height: 20px;
-    margin: 0;
-    background: transparent;
-    cursor: pointer;
-  }
-  input[type='range']:disabled {
-    cursor: default;
-  }
-  input[type='range']::-webkit-slider-runnable-track {
-    height: 4px;
-    border-radius: var(--radius-pill);
-    background: linear-gradient(90deg, var(--on-media) var(--p), color-mix(in oklab, var(--on-media) 22%, transparent) var(--p));
-  }
-  input[type='range']::-moz-range-track {
-    height: 4px;
-    border-radius: var(--radius-pill);
-    background: linear-gradient(90deg, var(--on-media) var(--p), color-mix(in oklab, var(--on-media) 22%, transparent) var(--p));
-  }
-  input[type='range']::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 12px;
-    height: 12px;
-    margin-top: -4px;
-    border-radius: 50%;
-    background: var(--on-media);
-    opacity: 0;
-    transition: opacity var(--dur-2);
-  }
-  input[type='range']::-moz-range-thumb {
-    width: 12px;
-    height: 12px;
-    border: 0;
-    border-radius: 50%;
-    background: var(--on-media);
-    opacity: 0;
-  }
-  input[type='range']:not(:disabled):is(:focus-visible, :active)::-webkit-slider-thumb {
-    opacity: 1;
-  }
-  input[type='range']:not(:disabled):is(:focus-visible, :active)::-moz-range-thumb {
-    opacity: 1;
-  }
-  @media (hover: hover) {
-    input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
-      opacity: 1;
-    }
-    input[type='range']:not(:disabled):hover::-moz-range-thumb {
-      opacity: 1;
-    }
-  }
-  .times {
-    display: flex;
-    justify-content: space-between;
-    font-size: var(--fs-xs);
-    font-variant-numeric: tabular-nums;
-    color: color-mix(in oklab, var(--on-media) 60%, transparent);
-  }
-  .controls {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .pp {
-    display: grid;
-    place-items: center;
-    width: 68px;
-    height: 68px;
-    border-radius: 50%;
-    background: var(--on-media);
-    color: var(--art-base, var(--media-bg));
-    box-shadow: var(--shadow-pop);
-    transition: transform var(--dur-3) var(--ease);
   }
   .aux {
     display: flex;
@@ -707,6 +473,7 @@
     }
     .stage {
       --fs-lyric: var(--fs-2xl);
+      --pp: 60px;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr) auto;
       padding: calc(8px + var(--safe-t)) 20px calc(16px + var(--safe-b));
@@ -738,10 +505,6 @@
     .from {
       display: none;
     }
-    .pp {
-      width: 60px;
-      height: 60px;
-    }
     .vol {
       display: none;
     }
@@ -749,6 +512,8 @@
   @media (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
     .stage.car {
       --fs-lyric: var(--fs-3xl);
+      --pp: 64px;
+      --skip: 56px;
     }
     .car .title {
       font-size: var(--fs-xl);
@@ -756,16 +521,9 @@
     .car .artist {
       font-size: var(--fs);
     }
-    .car .pp {
-      width: 64px;
-      height: 64px;
-    }
-    .car .ctl.big {
-      width: 56px;
-      height: 56px;
-    }
     .stage {
       --fs-lyric: var(--fs-2xl);
+      --pp: 56px;
       grid-template-columns: minmax(240px, 34%) minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
       column-gap: 28px;
@@ -790,10 +548,6 @@
     .artist {
       font-size: var(--fs-s);
     }
-    .pp {
-      width: 56px;
-      height: 56px;
-    }
     .words {
       grid-row: 2;
     }
@@ -801,12 +555,6 @@
       grid-column: 1 / -1;
       grid-row: 2;
       width: min(420px, 100%);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .backdrop img {
-      animation: none;
-      transform: scale(1.2);
     }
   }
 </style>

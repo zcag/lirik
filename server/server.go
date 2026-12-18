@@ -39,8 +39,12 @@ type Server struct {
 	// Proxies are the addresses of reverse proxies whose X-Forwarded-For
 	// is believed.
 	Proxies []netip.Prefix
+	// EmbedOrigins are the origins whose pages may frame the embed card;
+	// empty lets any page.
+	EmbedOrigins []string
 
-	mux *http.ServeMux
+	mux  *http.ServeMux
+	csrf *http.CrossOriginProtection
 }
 
 func (s *Server) Handler() http.Handler {
@@ -48,6 +52,7 @@ func (s *Server) Handler() http.Handler {
 		s.Log = slog.Default()
 	}
 	s.mux = http.NewServeMux()
+	s.csrf = http.NewCrossOriginProtection()
 	s.routes()
 	return s.mux
 }
@@ -55,13 +60,21 @@ func (s *Server) Handler() http.Handler {
 type handler func(w http.ResponseWriter, r *http.Request) (any, error)
 
 // owner serves f to the owner only: a token, the session cookie, or a
-// trusted network.
+// trusted network. The cookie also rides along from other sites' pages
+// (the embed card), so without a token only lirik's own pages may change
+// things.
 func (s *Server) owner(pattern string, f handler) {
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		who, ok := s.who(r)
 		if !ok {
 			writeErr(w, http.StatusUnauthorized, "sign in with a token")
 			return
+		}
+		if bearer(r) == "" {
+			if err := s.csrf.Check(r); err != nil {
+				writeErr(w, http.StatusForbidden, err.Error())
+				return
+			}
 		}
 		r = r.WithContext(context.WithValue(r.Context(), whoKey{}, who))
 		s.serve(w, r, f)
@@ -106,10 +119,8 @@ func (s *Server) who(r *http.Request) (string, bool) {
 	if tok := bearer(r); tok != "" {
 		return s.Hub.Store.CheckToken(r.Context(), tok)
 	}
-	if c, err := r.Cookie(cookie); err == nil {
-		if name, ok := s.Hub.Store.CheckToken(r.Context(), c.Value); ok {
-			return name, true
-		}
+	if name, ok := s.cookieWho(r); ok {
+		return name, true
 	}
 	if ip, ok := s.client(r); ok {
 		for _, p := range s.Trusted {
@@ -119,6 +130,25 @@ func (s *Server) who(r *http.Request) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+func (s *Server) cookieWho(r *http.Request) (string, bool) {
+	if c, err := r.Cookie(cookie); err == nil {
+		return s.Hub.Store.CheckToken(r.Context(), c.Value)
+	}
+	return "", false
+}
+
+// setCookie signs the browser in with tok. Over HTTPS the cookie is
+// SameSite=None so the embed card framed on another site is signed in
+// too; plain HTTP cannot have that, so there it stays Lax.
+func setCookie(w http.ResponseWriter, r *http.Request, tok string) {
+	secure := r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+	same := http.SameSiteLaxMode
+	if secure {
+		same = http.SameSiteNoneMode
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookie, Value: tok, Path: "/", HttpOnly: true, SameSite: same, Secure: secure, MaxAge: 400 * 24 * 3600})
 }
 
 // client is the address the request came from: the peer, or the one a

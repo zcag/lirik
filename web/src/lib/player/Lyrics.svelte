@@ -6,7 +6,9 @@
   import Bars from './Bars.svelte'
   import LyricsCredit from './LyricsCredit.svelte'
 
-  let { s, big = false, scale = 1 }: { s: Playing; big?: boolean; scale?: number } = $props()
+  // compact is a few lines around the one sung now, centred, that follow
+  // the song and are not scrolled by hand.
+  let { s, big = false, scale = 1, compact = false }: { s: Playing; big?: boolean; scale?: number; compact?: boolean } = $props()
 
   const LEAD = 250
   const HOLD = 3500
@@ -35,7 +37,7 @@
     const box = scroller
     const el = box?.querySelector<HTMLElement>(`[data-i="${i}"]`) ?? box?.querySelector<HTMLElement>('.intro')
     if (!box || !el) return
-    const to = Math.max(0, el.offsetTop - box.clientHeight * (big ? 0.44 : 0.36) + el.offsetHeight / 2)
+    const to = Math.max(0, el.offsetTop - box.clientHeight * (compact ? 0.5 : big ? 0.44 : 0.36) + el.offsetHeight / 2)
     cancelAnimationFrame(tween)
     if (instant || still) return void (box.scrollTop = to)
     const from = box.scrollTop
@@ -77,12 +79,13 @@
     const box = scroller
     if (!box) return
     const opts = { passive: true }
-    for (const ev of ['wheel', 'touchstart', 'keydown'] as const) box.addEventListener(ev, hold, opts)
+    const evs = compact ? [] : (['wheel', 'touchstart', 'keydown'] as const)
+    for (const ev of evs) box.addEventListener(ev, hold, opts)
     const ro = new ResizeObserver(() => !held && follow(active, true))
     ro.observe(box)
     return () => {
       ro.disconnect()
-      for (const ev of ['wheel', 'touchstart', 'keydown'] as const) box.removeEventListener(ev, hold)
+      for (const ev of evs) box.removeEventListener(ev, hold)
     }
   })
 
@@ -122,9 +125,10 @@
   }
 </script>
 
+<div class="lyrics" class:compact>
 {#if lyrics?.instrumental}
   <div class="state">
-    <Bars playing={s.playing} size={28} />
+    <Bars playing={s.playing} size={compact ? 16 : 28} />
     <p>Instrumental</p>
   </div>
 {:else if lyrics?.synced && lines.length}
@@ -157,6 +161,8 @@
     <div class="pad bottom"></div>
   </div>
   {#if held}<button class="back" onclick={() => ((holdUntil = 0), follow(active))}>Back to the song</button>{/if}
+{:else if lyrics?.lines.length && compact}
+  <div class="state"><p>These lyrics are not synced</p></div>
 {:else if lyrics?.lines.length}
   <div class="scroller plain" role="region" aria-label="Lyrics">
     <p class="note">These lyrics are not synced to the song</p>
@@ -174,9 +180,57 @@
     <p>{s.track.kind === 'ad' ? 'An ad is playing' : s.track.kind === 'episode' ? 'Episodes have no lyrics': s.track.kind === 'talk' ? 'Nothing sung right now' : 'No lyrics for this one'}</p>
   </div>
 {/if}
-{#if lyrics && (lyrics.instrumental || lyrics.lines.length)}<LyricsCredit {lyrics} />{/if}
+{#if !compact && lyrics && (lyrics.instrumental || lyrics.lines.length)}<LyricsCredit {lyrics} />{/if}
+</div>
 
 <style>
+  .lyrics {
+    display: contents;
+  }
+  .compact .scroller {
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, transparent 0, var(--on-media) 16%, var(--on-media) 84%, transparent 100%);
+  }
+  .compact .pad {
+    height: 50%;
+  }
+  .compact .line {
+    padding: 2px 0;
+    text-wrap: pretty;
+  }
+  .compact .line.soft {
+    filter: none;
+  }
+  .compact .dots {
+    gap: 6px;
+    padding: 4px 0;
+  }
+  .compact .dots i {
+    width: 7px;
+    height: 7px;
+  }
+  .compact .state {
+    grid-auto-flow: column;
+    place-content: center start;
+    align-items: center;
+    gap: 10px;
+    font-size: var(--fs);
+  }
+  .compact .looking {
+    grid-auto-flow: row;
+    place-content: center stretch;
+    gap: 8px;
+  }
+  .compact .looking span {
+    height: 12px;
+    width: 70%;
+  }
+  .compact .looking span:nth-child(2) {
+    width: 52%;
+  }
+  .compact .looking span:nth-child(3) {
+    display: none;
+  }
   .scroller {
     position: relative;
     height: 100%;

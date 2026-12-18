@@ -1,8 +1,11 @@
 // artColors reads a picture (same origin) and answers its mood: a deep base
-// for the backdrop and a lively accent bright enough to read on it.
+// for the backdrop and a lively accent bright enough to read on it, and the
+// same mood for a light backdrop: a pale base and a deep accent.
 export interface ArtColors {
   base: string
   accent: string
+  paleBase: string
+  deepAccent: string
 }
 
 const cache = new Map<string, Promise<ArtColors | undefined>>()
@@ -58,6 +61,8 @@ function pick(d: Uint8ClampedArray): ArtColors {
   return {
     base: `hsl(${Math.round(h)} ${Math.round(Math.min(s, 0.55) * 100)}% 14%)`,
     accent: vivid ? `hsl(${Math.round(best.h)} ${Math.round(Math.max(best.s, 0.55) * 100)}% 68%)` : 'hsl(0 0% 92%)',
+    paleBase: `hsl(${Math.round(h)} ${Math.round(Math.min(s, 0.45) * 100)}% 91%)`,
+    deepAccent: vivid ? `hsl(${Math.round(best.h)} ${Math.round(Math.max(best.s, 0.55) * 100)}% 34%)` : 'hsl(0 0% 20%)',
   }
 }
 

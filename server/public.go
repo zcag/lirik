@@ -153,8 +153,15 @@ func (s *Server) webRoutes() {
 			return
 		}
 		name := strings.TrimPrefix(r.URL.Path, "/")
-		if name == strings.TrimPrefix(PublicPath, "/") {
+		switch name {
+		case strings.TrimPrefix(PublicPath, "/"):
 			name = "nowplaying.html"
+		case strings.TrimPrefix(EmbedPath, "/"):
+			name = "embed.html"
+			w.Header().Set("Cache-Control", "no-cache")
+			if len(s.EmbedOrigins) > 0 {
+				w.Header().Set("Content-Security-Policy", "frame-ancestors 'self' "+strings.Join(s.EmbedOrigins, " "))
+			}
 		}
 		if f, err := s.Web.Open(name); name != "" && err == nil {
 			st, _ := f.Stat()
