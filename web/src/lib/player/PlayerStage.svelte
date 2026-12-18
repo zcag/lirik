@@ -9,9 +9,8 @@
   import Bars from './Bars.svelte'
   import Lyrics from './Lyrics.svelte'
   import LyricsFlag from './LyricsFlag.svelte'
-  import Scrub from './Scrub.svelte'
-  import Transport from './Transport.svelte'
-  import { artists, canDo, control, current, deviceIcon, fromWords, lyricsFit, player, positionOf, ticking, togglePlay } from '../player.svelte'
+  import Deck from './Deck.svelte'
+  import { artists, canDo, control, current, lyricsFit, player, positionOf, ticking, togglePlay } from '../player.svelte'
   import { load, save } from '../local'
   const native = (window as { lirikNative?: { keepAwake?: (on: boolean) => void; openStage?: () => void } }).lirikNative
 
@@ -25,7 +24,6 @@
   const s = $derived(current())
   let colors = $state<ArtColors>()
   let pos = $state(0)
-  let vol = $state<number>()
   let view = $state<'lyrics' | 'cover'>('lyrics')
   let focus = $state(load('player.focus', false))
   let car = $state(load('player.car', false))
@@ -46,7 +44,6 @@
     if (focus && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {})
     else if (!focus && document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
   }
-  let volTimer: ReturnType<typeof setTimeout>
 
   const dur = $derived(s?.track.durationMs ?? 0)
   const lyricsShown = $derived(!!s && lyricsFit(s))
@@ -73,19 +70,7 @@
     const x = current()
     pos = x ? positionOf(x, now) : 0
   })
-  onDestroy(() => {
-    stop()
-    clearTimeout(volTimer)
-  })
-
-  function setVolume(v: number) {
-    vol = v
-    clearTimeout(volTimer)
-    volTimer = setTimeout(() => {
-      if (s) control(s, { op: 'volume', volume: v })
-      vol = undefined
-    }, 250)
-  }
+  onDestroy(stop)
 
   function onkey(e: KeyboardEvent) {
     const t = e.target as HTMLElement
@@ -159,37 +144,7 @@
   </header>
 
   {#if s}
-    <section class="deck" aria-label="Player">
-      <div class="art">
-        {#if s.art}<img src={s.art} alt="Cover of {s.track.album || s.track.title}" />{:else}<Icon name="music" size={32} />{/if}
-      </div>
-      <div class="meta">
-        <h1 class="title">
-          {#if s.track.link}<a href={s.track.link} target="_blank" rel="noopener noreferrer">{s.track.title}</a>{:else}{s.track.title}{/if}
-        </h1>
-        {#if artists(s)}<p class="artist">{artists(s)}</p>{/if}
-        {#if fromWords(s)}<p class="from">{fromWords(s)}</p>{/if}
-      </div>
-
-      <Scrub {s} {pos} />
-
-      {#if s.can.length}
-        <Transport {s} sides={car ? 'hidden' : true} />
-      {/if}
-
-      <div class="aux">
-        <span class="device" title={s.player}>
-          <Icon name={deviceIcon(s)} size={16} />
-          {s.device || s.player}
-        </span>
-        {#if s.volume !== undefined && canDo(s, 'volume')}
-          <label class="vol">
-            <Icon name="volume" size={16} />
-            <input type="range" min="0" max="100" value={vol ?? s.volume} style="--p: {vol ?? s.volume}%" aria-label="Volume" oninput={(e) => setVolume(Number(e.currentTarget.value))} />
-          </label>
-        {/if}
-      </div>
-    </section>
+    <Deck {s} {pos} sides={car ? 'hidden' : true} />
 
     {#if lyricsShown}
       <section class="words" aria-label="Lyrics">
@@ -284,16 +239,12 @@
     --fs-times: var(--fs);
     --pp: 84px;
     --skip: 72px;
+    --fs-title: var(--fs-3xl);
+    --fs-artist: var(--fs-xl);
   }
-  .car .from,
-  .car .aux {
+  .car :global(.deck .from),
+  .car :global(.deck .aux) {
     visibility: hidden;
-  }
-  .car .title {
-    font-size: var(--fs-3xl);
-  }
-  .car .artist {
-    font-size: var(--fs-xl);
   }
   .aa {
     font-size: var(--fs-l);
@@ -315,7 +266,7 @@
   .focus .label {
     display: none;
   }
-  .focus .deck {
+  .focus :global(.deck) {
     display: none;
   }
   .focus .words {
@@ -324,98 +275,12 @@
     width: min(1100px, 100%);
     justify-self: center;
   }
-  .deck {
-    align-self: center;
-    display: grid;
-    gap: 20px;
-    min-width: 0;
-  }
-  .art {
-    aspect-ratio: 1;
-    width: min(100%, max(160px, calc(100dvh - 400px)));
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-l);
-    overflow: hidden;
-    background: color-mix(in oklab, var(--on-media) 8%, transparent);
-    box-shadow: var(--shadow-pop);
-    transform: scale(1);
-    transition: transform calc(var(--dur-5) * 1.6) var(--ease-push);
-  }
-  .art img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .paused .art {
-    transform: scale(0.94);
-  }
-  .meta {
-    min-width: 0;
-    display: grid;
-    gap: 4px;
-  }
-  .title {
-    margin: 0;
-    font-size: var(--fs-2xl);
-    font-weight: 750;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-  }
-  .title a {
-    color: inherit;
-    text-decoration: none;
-  }
-  @media (hover: hover) {
-    .title a:hover {
-      text-decoration: underline;
-      text-underline-offset: 4px;
-    }
-  }
-  .artist {
-    margin: 0;
-    font-size: var(--fs-l);
-    font-weight: 550;
-    color: color-mix(in oklab, var(--on-media) 78%, transparent);
-  }
-  .from {
-    margin: 0;
-    font-size: var(--fs-s);
-    color: color-mix(in oklab, var(--on-media) 55%, transparent);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .aux {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    font-size: var(--fs-xs);
-    color: color-mix(in oklab, var(--on-media) 60%, transparent);
-  }
-  .device {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .vol {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 140px;
-    flex: none;
-  }
   .words {
     position: relative;
     min-height: 0;
     min-width: 0;
   }
-  .cover .deck {
+  .cover :global(.deck) {
     grid-column: 1 / -1;
     justify-self: center;
     width: min(400px, 100%);
@@ -464,49 +329,37 @@
     }
     .stage.car {
       --fs-lyric: var(--fs-3xl);
-    }
-    .car .title {
-      font-size: var(--fs-2xl);
-    }
-    .car .artist {
-      font-size: var(--fs-l);
+      --fs-title: var(--fs-2xl);
+      --fs-artist: var(--fs-l);
     }
     .stage {
       --fs-lyric: var(--fs-2xl);
       --pp: 60px;
+      --deck-gap: 12px;
+      --fs-title: var(--fs-xl);
+      --fs-artist: var(--fs);
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr) auto;
       padding: calc(8px + var(--safe-t)) 20px calc(16px + var(--safe-b));
     }
-    .deck {
+    .stage :global(.deck) {
       grid-row: 3;
-      gap: 12px;
     }
     .words {
       grid-row: 2;
     }
-    .art {
+    .stage :global(.deck .art),
+    .stage :global(.deck .from),
+    .stage :global(.deck .vol) {
       display: none;
     }
-    .cover .deck {
+    .cover :global(.deck) {
       grid-row: 2 / 4;
       align-self: end;
     }
-    .cover .art {
+    .cover :global(.deck .art) {
       display: grid;
       margin-bottom: 16px;
-    }
-    .title {
-      font-size: var(--fs-xl);
-    }
-    .artist {
-      font-size: var(--fs);
-    }
-    .from {
-      display: none;
-    }
-    .vol {
-      display: none;
     }
   }
   @media (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
@@ -514,16 +367,15 @@
       --fs-lyric: var(--fs-3xl);
       --pp: 64px;
       --skip: 56px;
-    }
-    .car .title {
-      font-size: var(--fs-xl);
-    }
-    .car .artist {
-      font-size: var(--fs);
+      --fs-title: var(--fs-xl);
+      --fs-artist: var(--fs);
     }
     .stage {
       --fs-lyric: var(--fs-2xl);
       --pp: 56px;
+      --deck-gap: 8px;
+      --fs-title: var(--fs-l);
+      --fs-artist: var(--fs-s);
       grid-template-columns: minmax(240px, 34%) minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
       column-gap: 28px;
@@ -533,25 +385,18 @@
       min-height: 40px;
       margin-bottom: 0;
     }
-    .deck {
+    .stage :global(.deck) {
       grid-row: 2;
-      gap: 8px;
     }
-    .art,
-    .from,
-    .aux {
+    .stage :global(.deck .art),
+    .stage :global(.deck .from),
+    .stage :global(.deck .aux) {
       display: none;
-    }
-    .title {
-      font-size: var(--fs-l);
-    }
-    .artist {
-      font-size: var(--fs-s);
     }
     .words {
       grid-row: 2;
     }
-    .cover .deck {
+    .cover :global(.deck) {
       grid-column: 1 / -1;
       grid-row: 2;
       width: min(420px, 100%);

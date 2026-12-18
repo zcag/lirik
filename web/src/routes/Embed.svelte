@@ -74,7 +74,7 @@
   {#if owner === false}
     <a class="signin" href="/" target="_blank" rel="noopener"><Icon name="music" size={16} /> Open lirik to sign in</a>
   {:else if owner && player.loaded}
-    <PlayerCard open={shared ? NOW_PLAYING : `/${href('now')}`} {surface} />
+    <PlayerCard open={shared ? NOW_PLAYING : `/${href('now')}`} {surface} size={q.get('size') === 'large' ? 'large' : 'compact'} />
   {/if}
 </div>
 

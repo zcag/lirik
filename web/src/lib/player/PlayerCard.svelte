@@ -2,9 +2,10 @@
   import { onDestroy } from 'svelte'
   import type { ArtColors } from '../artcolor'
   import Icon from '../common/Icon.svelte'
-  import { artists, canDo, current, deviceIcon, player, positionOf, ticking } from '../player.svelte'
+  import { artists, canDo, current, deviceIcon, lyricsFit, player, positionOf, ticking } from '../player.svelte'
   import Backdrop from './Backdrop.svelte'
   import Bars from './Bars.svelte'
+  import Deck from './Deck.svelte'
   import Lyrics from './Lyrics.svelte'
   import Scrub from './Scrub.svelte'
   import Transport from './Transport.svelte'
@@ -13,7 +14,9 @@
   // around the one sung now, and play, pause and skip. open is where the
   // cover and title lead (the full player); surface is what it is painted
   // on: its cover dark or light, or nothing (the page around it shows).
-  let { open, surface = 'dark' }: { open: string; surface?: 'dark' | 'light' | 'none' } = $props()
+  // large is the full player's deck with the lyrics under it, for a tall
+  // column.
+  let { open, surface = 'dark', size = 'compact' }: { open: string; surface?: 'dark' | 'light' | 'none'; size?: 'compact' | 'large' } = $props()
 
   const s = $derived(current())
   let colors = $state<ArtColors>()
@@ -35,9 +38,14 @@
   }
 </script>
 
-<article class="card media on-{surface}" class:paused={s && !s.playing} style={paint} aria-label="Now playing">
+<article class="card media on-{surface} {size}" class:paused={s && !s.playing} style={paint} aria-label="Now playing">
   {#if surface !== 'none'}<Backdrop art={s?.art} bind:colors />{/if}
-  {#if s}
+  {#if s && size === 'large'}
+    <Deck {s} {pos} {open} />
+    {#if lyricsFit(s)}
+      <section class="words" aria-label="Lyrics"><Lyrics {s} /></section>
+    {/if}
+  {:else if s}
     <header class="head">
       <a class="art" href={open} target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">
         {#if s.art}<img src={s.art} alt="" />{:else}<Icon name="music" size={22} />{/if}
@@ -92,6 +100,25 @@
     color: var(--on-media);
     background: linear-gradient(var(--art-base, var(--media-bg)), var(--art-base, var(--media-bg))), #000;
     transition: background calc(var(--dur-5) * 3) var(--ease);
+  }
+  .card.large {
+    --fs-lyric: clamp(1.5rem, 5.2vw, 2.1rem);
+    --pp: 64px;
+    --skip: 52px;
+    --art-size: 100%;
+    --fs-title: clamp(1.4rem, 4.4vw, 1.9rem);
+    --fs-artist: var(--fs-l);
+    --controls-justify: space-between;
+    --controls-gap: 0;
+    --backdrop-blur: 64px;
+    gap: 24px;
+    padding: 20px 20px 16px;
+  }
+  .large .words {
+    height: 21rem;
+  }
+  .large .words:has(:global(.state)) {
+    height: 7rem;
   }
   .card.on-light {
     --on-media: var(--ink);

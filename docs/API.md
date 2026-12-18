@@ -181,7 +181,8 @@ Any player of your own reports to a **Report hook** source. Post to its path wit
 `/nowplaying` is the page; it reads `GET /nowplaying/state` and `GET /nowplaying/live` (`?k=&c=`, the keys unlocking gave).
 `POST /nowplaying/unlock` `{"passcode"}` gives `{"key", "control"}`; `POST /nowplaying/control` and `/nowplaying/flag` take
 `control`. `POST /nowplaying/extras` `{"k", "c"}` makes the [extras](#extras) of the song the page shows. The owner turns it on with `PUT /api/v1/share` `{"passcode": "...", "controlPasscode": "..."}` (`""` for none) and
-off with `DELETE /api/v1/share`.
+off with `DELETE /api/v1/share`. `GET /api/v1/share` gives the owner `key` and `controlKey` too, what unlocking with each
+passcode gives: the same until that passcode changes, so a link can carry one (see [embedding](#embedding)).
 
 ## Embedding
 
@@ -192,12 +193,15 @@ is on HTTPS and the browser allows third-party cookies.
 
 - `theme=light|dark` (the system's by default) and `bg=transparent`: no frame or backdrop of its own, drawn in the theme's
   ink on the page's own background.
+- `size=large`: for a tall column, the full player's deck (the cover as wide as the card, title, progress, controls, device
+  and volume) with several lyric lines under it, the one sung now large.
 - It posts `{"lirik": "embed", "height": PX, "playing": BOOL, "signedIn": BOOL}` to the page around it (`window.parent`) on
   load and whenever any of them changes. `playing` is whether a player has a session (paused counts). Signed out it shows only
   an "Open lirik to sign in" link, with `playing: false` and `signedIn: false`; signing in in that tab signs the card in as
   soon as it is looked at again.
 - `/nowplaying/embed` is the same card for anyone: what [the public page](#the-public-page) shows, through its endpoints,
-  with the keys unlocking gave as `?k=` and `?c=` (none while it has no passcode); controls only with the controls' key.
+  with the keys unlocking gave as `?k=` and `?c=` (none while it has no passcode); controls only with the controls' key
+  (`controlKey` of `GET /api/v1/share`), so a page that should have them gets that key in its address and others do not.
   `signedIn` is always true there, and `playing` is false while the page is off or locked. Expose it on a public proxy with
   the public page's paths.
 - `--embed-origins` (`LIRIK_EMBED_ORIGINS`) lists the origins allowed to frame either card, sent as `Content-Security-Policy:
