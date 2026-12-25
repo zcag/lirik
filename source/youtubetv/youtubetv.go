@@ -35,7 +35,6 @@ const (
 	loungeBase = "https://www.youtube.com/api/lounge"
 	kvScreen   = "screen"
 	deaf       = 2 * time.Minute
-	offlineFor = 30 * time.Second
 	keepSong   = 24 * time.Hour
 	retrySong  = 2 * time.Minute
 )
@@ -67,6 +66,8 @@ type TV struct {
 	yt        *song.Client
 	submitted chan struct{}
 	now       func() time.Time
+	// offlineFor is the wait between looks for a TV that is not there.
+	offlineFor time.Duration
 
 	mu      sync.Mutex
 	scr     *screen
@@ -79,7 +80,7 @@ type TV struct {
 func newTV(env source.Env, base string) *TV {
 	return &TV{
 		env: env, l: &lounge{http: &http.Client{Timeout: 15 * time.Second}, base: base, name: "lirik"},
-		yt: song.NewClient(), submitted: make(chan struct{}, 1), now: time.Now,
+		yt: song.NewClient(), submitted: make(chan struct{}, 1), now: time.Now, offlineFor: 30 * time.Second,
 		songs: map[string]known{}, looking: map[string]bool{},
 	}
 }
@@ -198,7 +199,8 @@ func (tv *TV) follow(ctx context.Context) error {
 }
 
 // session waits for the TV to be on, joins its lounge and listens until
-// the session ends or the TV leaves.
+// the session ends or the TV leaves. A lounge counts as online with only
+// remotes in it, so one joined without the TV there is left and tried again.
 func (tv *TV) session(ctx context.Context) error {
 	s, _ := tv.screen()
 	if s.Token == "" {
@@ -211,17 +213,36 @@ func (tv *TV) session(ctx context.Context) error {
 			return err
 		}
 	}
+	var gone chan struct{}
+	var on func(event)
 	for waited := false; ; waited = true {
-		on, err := tv.l.online(ctx, s.Token)
+		there, err := tv.l.online(ctx, s.Token)
 		if err != nil {
 			return err
 		}
-		if on {
-			break
+		if there {
+			gone = make(chan struct{})
+			var once sync.Once
+			on = func(e event) {
+				if tv.take(e) {
+					once.Do(func() { close(gone) })
+				}
+			}
+			if err := tv.l.connect(ctx, s, on); err != nil {
+				return err
+			}
+			select {
+			case <-gone:
+				tv.l.leave()
+			default:
+			}
+			if tv.l.joined() {
+				break
+			}
 		}
 		if !waited {
-			tv.env.Log.Info("the TV is off")
-			tv.env.Status(source.Connected, "The TV is off")
+			tv.env.Log.Info("the TV is not in its lounge")
+			tv.env.Status(source.Connected, "The TV is off. If YouTube is playing on it, its link dropped: close YouTube on the TV and open it again")
 		}
 		tv.hear()
 		select {
@@ -230,18 +251,8 @@ func (tv *TV) session(ctx context.Context) error {
 		case <-tv.submitted:
 			tv.submitted <- struct{}{}
 			return nil
-		case <-time.After(offlineFor):
+		case <-time.After(tv.offlineFor):
 		}
-	}
-	gone := make(chan struct{})
-	var once sync.Once
-	on := func(e event) {
-		if tv.take(e) {
-			once.Do(func() { close(gone) })
-		}
-	}
-	if err := tv.l.connect(ctx, s, on); err != nil {
-		return err
 	}
 	tv.env.Log.Info("joined the TV's lounge")
 	tv.env.Status(source.Connected, "")
@@ -329,6 +340,9 @@ func (tv *TV) take(e event) bool {
 	case "loungeScreenDisconnected":
 		tv.mu.Unlock()
 		return true
+	case "loungeStatus":
+		tv.mu.Unlock()
+		return !e.hasScreen()
 	default:
 		changed = false
 	}

@@ -59,6 +59,23 @@ func (e event) num(k string) (float64, bool) {
 	return f, err == nil
 }
 
+// hasScreen tells whether the TV is among a loungeStatus event's devices;
+// a list that cannot be read counts as having it.
+func (e event) hasScreen() bool {
+	var devices []struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal([]byte(e.str("devices")), &devices) != nil {
+		return true
+	}
+	for _, d := range devices {
+		if d.Type == "LOUNGE_SCREEN" {
+			return true
+		}
+	}
+	return false
+}
+
 type lounge struct {
 	http *http.Client
 	base string

@@ -24,6 +24,9 @@ func chunk(events string) string {
 type fakeLounge struct {
 	mu       sync.Mutex
 	commands []string
+	joins    int
+	// absent is how many joins find no TV in the lounge.
+	absent int
 }
 
 func (f *fakeLounge) handler(t *testing.T) http.Handler {
@@ -43,7 +46,15 @@ func (f *fakeLounge) handler(t *testing.T) http.Handler {
 		case "/bc/bind":
 			switch {
 			case r.Method == http.MethodPost && r.URL.Query().Get("RID") == "1":
-				io.WriteString(w, chunk(`[0,["c","SID1","",8]],[1,["S","GS1"]],[2,["loungeStatus",{"devices":"[]"}]],
+				f.mu.Lock()
+				f.joins++
+				alone := f.joins <= f.absent
+				f.mu.Unlock()
+				if alone {
+					io.WriteString(w, chunk(`[0,["c","SID1","",8]],[1,["S","GS1"]],[2,["loungeStatus",{"devices":"[{\"type\":\"REMOTE_CONTROL\"}]"}]]`))
+					return
+				}
+				io.WriteString(w, chunk(`[0,["c","SID1","",8]],[1,["S","GS1"]],[2,["loungeStatus",{"devices":"[{\"type\":\"LOUNGE_SCREEN\"}]"}]],
 [3,["nowPlaying",{"videoId":"vid1","currentTime":"12.5","duration":"292.181","state":"1"}]]`))
 			case r.Method == http.MethodGet:
 				if r.URL.Query().Get("SID") != "SID1" || r.URL.Query().Get("gsessionid") != "GS1" {
@@ -131,6 +142,37 @@ func TestPairFollowAndControl(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestALoungeWithoutTheTVIsTriedAgain(t *testing.T) {
+	f := &fakeLounge{absent: 2}
+	lsrv := httptest.NewServer(f.handler(t))
+	defer lsrv.Close()
+	ysrv := fakeYouTube()
+	defer ysrv.Close()
+	env, rec := sourcetest.Env(t)
+	tv := newTV(env, lsrv.URL)
+	tv.offlineFor = 200 * time.Millisecond
+	tv.yt = &song.Client{HTTP: ysrv.Client(), Web: ysrv.URL, Music: ysrv.URL}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := tv.Submit(ctx, map[string]string{"code": "123456789012"}); err != nil {
+		t.Fatal(err)
+	}
+	go tv.Run(ctx)
+	told := false
+	for deadline := time.Now().Add(5 * time.Second); len(rec.Last()) == 0; time.Sleep(10 * time.Millisecond) {
+		_, detail := rec.Status()
+		told = told || strings.HasPrefix(detail, "The TV is off")
+		if time.Now().After(deadline) {
+			t.Fatal("never found the TV")
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, detail := rec.Status(); !told || detail != "" || f.joins != 3 {
+		t.Fatalf("told %v, detail %q, joins %d", told, detail, f.joins)
 	}
 }
 
