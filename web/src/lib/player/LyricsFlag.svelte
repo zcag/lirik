@@ -31,7 +31,7 @@
     problem = flag?.problem ?? (s.lyrics ? 'words' : 'missing')
     note = flag?.note ?? ''
     atMs = Math.round(positionOf(s))
-    mark = flag?.atMs !== undefined || (!!s.lyrics && problem !== 'missing')
+    mark = flag?.atMs !== undefined
   }
 
   async function submit(e: SubmitEvent) {

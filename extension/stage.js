@@ -151,7 +151,7 @@
     pick(f?.problem ?? (view.lyrics ? 'words' : 'missing'))
     flagbox.querySelector('.note').value = f?.note ?? ''
     flagAt = Math.round((video()?.currentTime ?? 0) * 1000)
-    flagbox.querySelector('.at input').checked = f?.atMs != null || (Boolean(view.lyrics) && problem !== 'missing')
+    flagbox.querySelector('.at input').checked = f?.atMs != null
     flagbox.querySelector('.at span').textContent = `At ${mmss(flagAt)}`
     flagbox.querySelector('.flaghead').textContent = f ? `Flagged: ${PROBLEMS[f.problem] ?? f.problem}` : "What's wrong with the lyrics?"
     flagbox.querySelector('.clear').hidden = !f
