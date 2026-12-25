@@ -168,6 +168,30 @@ func TestIdentify(t *testing.T) {
 	}
 }
 
+func TestIdentifyWithoutTheVideosDetails(t *testing.T) {
+	music := musicNextJSON("MUSIC_VIDEO_TYPE_OMV", run(artistRun, "One"))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch b, _ := io.ReadAll(r.Body); {
+		case r.URL.Path == "/youtubei/v1/player":
+			io.WriteString(w, `{"playabilityStatus":{"status":"LOGIN_REQUIRED"}}`)
+		case r.URL.Path == "/youtubei/v1/next" && strings.Contains(string(b), "WEB_REMIX"):
+			io.WriteString(w, music)
+		default:
+			io.WriteString(w, `{}`)
+		}
+	}))
+	defer srv.Close()
+	c := &Client{HTTP: srv.Client(), Web: srv.URL, Music: srv.URL}
+	v, s, retry, err := c.Identify(context.Background(), "vid1")
+	if err != nil || !retry || s == nil || s.Title != "A Song" || v.DurationMs != 282000 {
+		t.Fatalf("a song YouTube Music names: %+v %+v %v %v", v, s, retry, err)
+	}
+	music = musicNextJSON("MUSIC_VIDEO_TYPE_UGC", run(artistRun, "One"))
+	if _, s, retry, err := c.Identify(context.Background(), "vid1"); err == nil || !retry || s != nil {
+		t.Fatalf("unknown: %+v %v %v", s, retry, err)
+	}
+}
+
 func TestFindVideo(t *testing.T) {
 	j := decode(t, `{"contents":[
 		{"videoRenderer":{"videoId":"other","title":{"runs":[{"text":"Band - Song (Live)"}]},"ownerText":{"runs":[{"text":"Band"}]},"lengthText":{"simpleText":"5:10"}}},

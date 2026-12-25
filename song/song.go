@@ -166,7 +166,9 @@ func or(a, b string) string {
 
 // Identify is the video and the song it plays (nil when it is not a song).
 // Retry is set when a lookup failed rather than found nothing, so the
-// answer is not worth keeping long.
+// answer is not worth keeping long; err only when that left the song
+// unknown. YouTube at times refuses a video's details while YouTube Music
+// still names its song.
 func (c *Client) Identify(ctx context.Context, id string) (v Video, s *Song, retry bool, err error) {
 	var m *Music
 	var card *Card
@@ -176,13 +178,16 @@ func (c *Client) Identify(ctx context.Context, id string) (v Video, s *Song, ret
 	wg.Go(func() { m, mErr = c.MusicNext(ctx, id) })
 	wg.Go(func() { card, cErr = c.MusicCard(ctx, id) })
 	wg.Wait()
-	if err != nil {
-		return v, nil, true, err
-	}
-	retry = mErr != nil || cErr != nil
+	retry = err != nil || mErr != nil || cErr != nil
 	s = SongOf(v, m, card)
 	if s == nil {
-		return v, s, retry, nil
+		return v, s, retry, err
+	}
+	if err != nil {
+		v = Video{ID: id, Title: s.Title}
+		if m != nil {
+			v.DurationMs = m.DurationMs
+		}
 	}
 	var results []Audio
 	search := func(q string) {

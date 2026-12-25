@@ -392,13 +392,26 @@ func (tv *TV) identify(id string) {
 		tv.mu.Lock()
 		delete(tv.looking, id)
 		for vid, k := range tv.songs {
-			if tv.now().After(k.until) {
+			if vid != id && tv.now().After(k.until) {
 				delete(tv.songs, vid)
 			}
+		}
+		if old := tv.songs[id]; err != nil && old.song != nil {
+			v, s = old.video, old.song
 		}
 		tv.songs[id] = known{video: v, song: s, until: tv.now().Add(until)}
 		tv.mu.Unlock()
 		tv.report()
+		if err != nil {
+			time.AfterFunc(until, func() {
+				tv.mu.Lock()
+				plays := tv.cur.video == id
+				tv.mu.Unlock()
+				if plays {
+					tv.identify(id)
+				}
+			})
+		}
 	}()
 }
 
