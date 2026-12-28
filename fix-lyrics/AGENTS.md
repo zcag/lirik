@@ -78,7 +78,11 @@ the same stamp as the next.
 too, so nothing private goes in them. Setting lyrics closes the entry. Then `./lyrics show --entry ID --info` must answer
 with your source.
 
-**9. Nothing to give?** `./lyrics resolve ID WHY`: "instrumental" only after `hear` over the whole recording found no
+**9. Word by word** (when asked for, or when they said to do everything). Once the lines are right, `./lyrics words --entry ID
+work/ID/rec.wav` works out when each word is sung and gives that too. It never touches the lines, and leaves the words out of
+any line it is not sure of. "The lines run early" means your stamps are off for this recording: back to step 6.
+
+**10. Nothing to give?** `./lyrics resolve ID WHY`: "instrumental" only after `hear` over the whole recording found no
 singing (never from the title; a lone "Thank you" every so often is Whisper on music, not singing), "no lyrics published" after LRCLIB and the web both came up empty. If only plain words could
 be had and timing failed, give the plain lines: they still show.
 

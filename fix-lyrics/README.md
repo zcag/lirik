@@ -2,7 +2,7 @@
 
 # Fix lyrics
 
-**Flag a song whose lyrics are missing, wrong or out of time. Point your agent here. It fixes the list.**
+**Flag a song whose lyrics are missing, wrong or out of time. Point your agent here. It fixes the list, word by word if you like.**
 
 </div>
 
@@ -87,6 +87,33 @@ sung at all in this version. The agent has to fix or explain each one, then repo
 > **Uncertain:** the two echo lines in brackets. 1:32 is only partly heard. 1:41 is the LOW: its words were never heard
 > under the held "thyme", so it rests on the LRCLIB record alone.
 
+## Word by word
+
+Once a song's lines are right, one more command lights it up word by word, on every screen:
+
+```sh
+./lyrics words --entry 12 rec.wav
+```
+
+The words are already known, so nothing is recognised here: an alignment model
+([MMS](https://docs.pytorch.org/audio/2.8/tutorials/forced_alignment_for_multilingual_data_tutorial.html), one for every language)
+finds where each one's letters are sung, inside the times its line already has. It does that twice, on the separated voice and
+on the full recording, and **a line gets its words only when both agree on every one** within 0.3 s. The rest keep lirik's even
+sweep, so a song never looks worse for it.
+
+On the 79 songs of [JamendoLyrics](https://github.com/f90/jamendolyrics), whose words people timed by hand (English, French, German
+and Spanish):
+
+| | |
+|---|---|
+| Lines that get their words | 78% |
+| Typical error of a word | 35 ms |
+| Words within 0.2 s | 99% |
+| Songs refused when given another song's recording | 866 of 869 |
+
+Tell the agent "and time the words too", or run it yourself on any song lirik shows timed lines for. The model's weights are
+licensed for non-commercial use (CC-BY-NC 4.0).
+
 ## Without an agent
 
 The tool is an ordinary command. A song by hand:
@@ -108,8 +135,10 @@ The tool is an ordinary command. A song by hand:
 | `find` `info` `audio` | a song's videos, a video's title and description, its sound |
 | `hear` `voice` | what Whisper hears and when; when anybody sings at all |
 | `align` `check` | time the lines, then judge every one |
+| `words` | when each word is sung |
 
-`./lyrics` prints them all with their options. It is one Python file with no dependencies of its own.
+`./lyrics` prints them all with their options. It has no dependencies of its own: uv fetches the models' libraries when a
+command needs them.
 
 ## Good to know
 
@@ -146,6 +175,7 @@ The tool is an ordinary command. A song by hand:
 | [`AGENTS.md`](AGENTS.md) | the brief: rules, the steps for one song, many songs, the report |
 | [`guide/hard-cases.md`](guide/hard-cases.md) | what goes wrong on real recordings and what settles it |
 | [`lyrics`](lyrics) | the tool |
+| [`wordtime.py`](wordtime.py) | the word aligner behind `./lyrics words` |
 | [`tests/`](tests) | `python3 -m unittest discover fix-lyrics/tests` |
 | `work/` | a folder per song while it is being done (not in git) |
 

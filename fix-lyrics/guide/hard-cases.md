@@ -43,6 +43,16 @@ What goes wrong when lyrics meet a real recording, and what settled it. Each of 
 - **A constant offset.** The video has an intro the album lacks: every line is late by the same amount until the first cut,
   then by another.
 
+## Word by word
+
+`./lyrics words` leaves a line out rather than guess, and says why.
+
+- **"stem and mix disagree".** The line is read twice, on the voice alone and on the full recording, and the two put a word in
+  different places. Usual with doubled vocals, choirs, shouting and heavy effects. Leave it.
+- **"only N% of the lines fit the audio".** Nearly always the wrong recording, or lines timed to another cut of the song.
+- **"a word that cannot be read out".** Digits: "24" does not say how it is sung. Spell it out only if the source does.
+- **A song with few lines kept** still looks right: the others sweep evenly, as before.
+
 ## The words
 
 - **"(x2)", "[Chorus]", "...".** Write out what is sung.
