@@ -51,7 +51,7 @@ class StagePreviewTest {
             })
         }
         val t = Track("k", "Streetlight Song", "The Example Band", "Night Drive · Kitchen speaker", art = art(), durationMs = 214_000)
-        return NowState(t, Lyrics(lines, timed = true), emptyList(), playing = true, positionMs = 10_000, at = 0)
+        return NowState(t, Lyrics(lines, timed = true), emptyList(), playing = true, positionMs = 10_000, at = 0, flagged = false)
     }
 
     @Test fun previews() {

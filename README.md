@@ -116,8 +116,8 @@ The [Android app](android) does three things:
 - **A native full-screen stage** for whatever lirik shows: the lyrics large, the line sung now lit.
 
 The same stage runs on **Android Auto**, drawn straight onto the car's screen rather than squeezed into a stock media
-template. Tap the lyrics to switch between the lyrics over the whole area and the cover beside them; play, previous,
-next and a one-tap flag for wrong lyrics sit at the top.
+template. Tap the lyrics to switch between the lyrics over the whole area and the cover beside them; play, previous
+and next sit at the top, and a flag beside the song marks wrong lyrics in one tap.
 
 <picture>
   <img src="docs/img/car.webp" alt="Two Android Auto screens. On the left, lirik in Lyrics mode: a slim header with the cover of Greensleeves, Mira Vale, Harbour Lights, Desk speaker and the time, and the line To cast me off discourteously very large. On the right, Song mode: the cover large on the left with title, artist and progress, the lyrics on the right.">

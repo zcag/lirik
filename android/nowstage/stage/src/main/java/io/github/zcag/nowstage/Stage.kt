@@ -5,7 +5,9 @@ import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -32,7 +34,7 @@ import kotlin.math.sin
  * come soon (a scroll or fade in flight) or can wait.
  */
 class Stage {
-    enum class Hit { ART, LYRICS }
+    enum class Hit { ART, LYRICS, FLAG }
 
     private var w = 1
     private var h = 1
@@ -48,6 +50,7 @@ class Stage {
     private var artAccent = GOLD
     private val artRect = RectF()
     private val lyricRect = RectF()
+    private val flagRect = RectF()
     private val layouts = LruCache<String, StaticLayout>(240)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val fadePaint = Paint()
@@ -116,6 +119,7 @@ class Stage {
     }
 
     fun hit(x: Float, y: Float): Hit? = when {
+        flagRect.contains(x, y) -> Hit.FLAG
         artRect.contains(x, y) -> Hit.ART
         lyricRect.contains(x, y) -> Hit.LYRICS
         else -> null
@@ -130,6 +134,7 @@ class Stage {
         val ease = 1 - (1 - fade) * (1 - fade)
         background(c, now, ease)
 
+        flagRect.setEmpty()
         val V = RectF(area)
         val wide = V.width() >= V.height() * 1.25f
         val t = state.track
@@ -183,8 +188,9 @@ class Stage {
         artRect.set(V.left + pad, V.top + pad * 0.8f, V.left + pad + hh, V.top + pad * 0.8f + hh)
         drawArt(c, t, artRect, alpha)
         val tx = artRect.right + pad * 0.6f
+        val right = V.right - pad - flag(c, V.right - pad, artRect.centerY(), hh * 0.9f, alpha)
         val timeW = if (t.durationMs > 0) hh * 1.9f else 0f
-        val tw = V.right - pad - tx - timeW
+        val tw = right - tx - timeW
         val titleSize = hh * 0.36f
         val sub = listOf(t.artist, t.source).filter(String::isNotEmpty).joinToString("  ·  ")
         val subSize = hh * 0.24f
@@ -193,7 +199,7 @@ class Stage {
         y = text(c, t.title, tx, y, tw, titleSize, BOLD, 1, Color.WHITE, alpha)
         if (sub.isNotEmpty()) text(c, sub, tx, y, tw, subSize, REGULAR, 1, 0xC8FFFFFF.toInt(), alpha)
         if (t.durationMs > 0) {
-            text(c, clock(pos) + " / " + clock(t.durationMs), V.right - pad - timeW, artRect.centerY() - subSize * 0.65f, timeW, subSize, MEDIUM, 1,
+            text(c, clock(pos) + " / " + clock(t.durationMs), right - timeW, artRect.centerY() - subSize * 0.65f, timeW, subSize, MEDIUM, 1,
                 0xA0FFFFFF.toInt(), alpha, align = Layout.Alignment.ALIGN_OPPOSITE)
             bar(c, V.left + pad, artRect.bottom + pad * 0.6f, V.width() - 2 * pad, max(3f, density * 2.5f), pos, t.durationMs, alpha)
         }
@@ -207,6 +213,8 @@ class Stage {
         val art = min(leftW, V.height() * 0.44f)
         artRect.set(V.left + pad, V.top + pad, V.left + pad + art, V.top + pad + art)
         drawArt(c, t, artRect, alpha)
+        val flagSize = min(V.height() * 0.11f, leftW - art - pad * 0.4f)
+        flag(c, artRect.left + leftW, artRect.top + flagSize / 2, flagSize, alpha)
         var y = artRect.bottom + pad * 0.55f
         val tw = leftW
         y = text(c, t.title, artRect.left, y, tw, V.height() * 0.052f, BOLD, 2, Color.WHITE, alpha)
@@ -226,7 +234,7 @@ class Stage {
         artRect.set(V.left + pad, V.top + pad, V.left + pad + art, V.top + pad + art)
         drawArt(c, t, artRect, alpha)
         val tx = artRect.right + pad * 0.8f
-        val tw = V.right - pad - tx
+        val tw = V.right - pad - flag(c, V.right - pad, artRect.centerY(), art * 0.42f, alpha) - tx
         var y = artRect.top + art * 0.06f
         y = text(c, t.title, tx, y, tw, art * 0.24f, BOLD, 2, Color.WHITE, alpha)
         if (t.artist.isNotEmpty()) y = text(c, t.artist, tx, y + art * 0.02f, tw, art * 0.16f, REGULAR, 1, 0xD0FFFFFF.toInt(), alpha)
@@ -260,7 +268,7 @@ class Stage {
         val art = t.art
         if (art != null) {
             c.save()
-            val path = android.graphics.Path().apply { addRoundRect(r, radius, radius, android.graphics.Path.Direction.CW) }
+            val path = Path().apply { addRoundRect(r, radius, radius, Path.Direction.CW) }
             c.clipPath(path)
             p.color = Color.rgb(16, 16, 20); p.alpha = alpha
             c.drawRect(r, p)
@@ -281,6 +289,33 @@ class Stage {
             c.drawRoundRect(r.centerX() + s * 0.3f, r.centerY() - s * 1.4f, r.centerX() + s * 1.1f, r.centerY() + s * 1.4f, s * 0.2f, s * 0.2f, p)
         }
         p.alpha = 255
+    }
+
+    /**
+     * The flag button, its right edge at [right], when the source takes flags; returns the width it took. Drawn here
+     * and not in the car's action strip, which hides after a few seconds, so it is always one tap away.
+     */
+    private fun flag(c: Canvas, right: Float, cy: Float, size0: Float, alpha: Int): Float {
+        val on = state.flagged ?: return 0f
+        val size = max(size0, density * 48f)
+        val r = RectF(right - size, cy - size / 2, right, cy + size / 2)
+        flagRect.set(r)
+        flagRect.inset(-size * 0.15f, -size * 0.15f)
+        p.color = if (on) ColorUtils.setAlphaComponent(accent, alpha) else Color.argb((alpha * 0.12f).toInt(), 255, 255, 255)
+        c.drawOval(r, p)
+        val u = size * 0.5f / 24
+        val shape = Path().apply {
+            moveTo(5f, 21f); lineTo(5f, 4f); lineTo(18f, 4f); lineTo(15.5f, 8.5f); lineTo(18f, 13f); lineTo(5f, 13f)
+            transform(Matrix().apply { setScale(u, u); postTranslate(r.centerX() - 11.5f * u, r.centerY() - 12.5f * u) })
+        }
+        p.color = if (on) Color.argb(alpha, 16, 16, 20) else Color.argb((alpha * 0.85f).toInt(), 255, 255, 255)
+        p.style = if (on) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
+        p.strokeWidth = 2.2f * u
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeJoin = Paint.Join.ROUND
+        c.drawPath(shape, p)
+        p.style = Paint.Style.FILL
+        return size * 1.2f
     }
 
     private fun progress(c: Canvas, x: Float, y: Float, width: Float, vh: Float, pos: Long, dur: Long, alpha: Int) {

@@ -23,6 +23,7 @@ class StageView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = n
             when (stage.hit(e.x, e.y)) {
                 Stage.Hit.ART -> source?.command(Command.PLAY_PAUSE)
                 Stage.Hit.LYRICS -> switchMode()
+                Stage.Hit.FLAG -> source?.command(Command.TOGGLE_FLAG)
                 null -> return false
             }
             return true

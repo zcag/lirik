@@ -13,11 +13,10 @@ import io.github.zcag.nowstage.Command
 import io.github.zcag.nowstage.StageView
 import io.github.zcag.nowstage.R as StageR
 
-/** The now playing stage on the phone: the stage over the whole screen, previous, play or pause, next and the lyrics flag under it. */
+/** The now playing stage on the phone: the stage over the whole screen, previous, play or pause and next under it. */
 class StageActivity : Activity() {
     private lateinit var stage: StageView
     private lateinit var playPause: ImageButton
-    private lateinit var flag: ImageButton
     private var watching: AutoCloseable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,13 +35,11 @@ class StageActivity : Activity() {
             setOnClickListener { source.command(cmd) }
         }
         playPause = button(StageR.drawable.ns_play, Command.PLAY_PAUSE)
-        flag = button(StageR.drawable.ns_flag, Command.TOGGLE_FLAG).apply { contentDescription = "Flag the lyrics" }
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             addView(button(StageR.drawable.ns_prev, Command.PREVIOUS))
             addView(playPause)
             addView(button(StageR.drawable.ns_next, Command.NEXT))
-            addView(flag)
         }
         stage = StageView(this).apply { setBackgroundColor(Color.BLACK) }
         val root = FrameLayout(this)
@@ -60,12 +57,11 @@ class StageActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        watching = Playing.listen(this) {
-            val s = Playing.current
-            playPause.setImageResource(if (s?.playing == true) StageR.drawable.ns_pause else StageR.drawable.ns_play)
-            flag.setImageResource(if (s?.flagged == true) StageR.drawable.ns_flag_on else StageR.drawable.ns_flag)
-        }
+        watching = Playing.listen(this, ::showPlaying)
+        showPlaying()
     }
+
+    private fun showPlaying() = playPause.setImageResource(if (Playing.current?.playing == true) StageR.drawable.ns_pause else StageR.drawable.ns_play)
 
     override fun onStop() {
         watching?.close()

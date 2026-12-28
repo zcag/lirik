@@ -5,10 +5,10 @@ on any Canvas. One renderer, two hosts:
 
 - **Android Auto** (`StageScreen`): a Car App Library screen that draws the stage straight onto the head unit's
   surface, so it is full-screen, animated and styled by us, not one of Google's fixed templates. Play/pause, previous,
-  next and one more button sit in the action strip: a lyrics flag when the source takes one (`NowState.flagged`), else
-  a host action. By default the screen is a `NavigationTemplate` (the stage gets the whole app area); with
+  next and one host action sit in the action strip. By default the screen is a `NavigationTemplate` (the stage gets the whole app area); with
   `fullWidth = false` it is a `MapWithContentTemplate` with the host's panel beside it. Tapping the art plays/pauses,
-  tapping the lyrics switches the mode.
+  tapping the lyrics switches the mode, tapping the flag flags the lyrics (`NowState.flagged`; drawn on
+  the stage since Android Auto hides the strip after a few seconds).
 - **Phone** (`StageView`): the same stage as a View.
 
 The host app implements `NowSource`: its current `NowState` (track, lyrics with line times, up next, playing, position
