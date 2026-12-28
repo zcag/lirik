@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/zcag/lirik/lyrics"
 	"github.com/zcag/lirik/now"
 	"github.com/zcag/lirik/song"
 	"github.com/zcag/lirik/source"
@@ -438,6 +439,7 @@ func (s session) media(received time.Time, controlled bool) now.Session {
 			c.Lines = slices.Clone(c.Lines)
 			slices.SortStableFunc(c.Lines, func(a, b now.Line) int { return int(a.AtMs - b.AtMs) })
 		}
+		lyrics.FitAll(&c)
 		c.Instrumental = c.Instrumental && len(c.Lines) == 0
 		t.Lyrics = &c
 	}

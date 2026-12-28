@@ -362,7 +362,8 @@ class Stage {
             }
             val lay = lays[i]
             lay.paint.color = Color.WHITE
-            lay.paint.alpha = (alpha * a).toInt()
+            val words = l.lines[i].words
+            lay.paint.alpha = (alpha * a * if (words.isEmpty()) 1f else 1f - UNSUNG * (1f - d).coerceIn(0f, 1f)).toInt()
             val lit = if (l.timed) (1 - d * 1.6f).coerceIn(0f, 1f) else 0f
             if (lit > 0f) lay.paint.setShadowLayer(base * 0.55f, 0f, 0f, ColorUtils.setAlphaComponent(accent, (alpha * 0.7f * lit).toInt()))
             else lay.paint.setShadowLayer(base * 0.12f, 0f, base * 0.04f, Color.argb((alpha * 0.5f * a).toInt(), 0, 0, 0))
@@ -370,8 +371,9 @@ class Stage {
             c.translate(r.left, top)
             c.scale(sc, sc, 0f, 0f)
             lay.draw(c)
-            c.restore()
             lay.paint.clearShadowLayer()
+            if (lit > 0f) sungWords(c, lay, words, pos, (alpha * a * lit).toInt())
+            c.restore()
             val sub = subs[i]
             val k = subShown(i)
             if (sub != null && k > 0f) {
@@ -390,7 +392,45 @@ class Stage {
 
         val note = if (l.timed) null else "Lyrics not timed to this cut"
         note?.let { text(c, it, r.left, r.bottom - base * 0.55f, width, base * 0.3f, REGULAR, 1, 0x80FFFFFF.toInt(), alpha) }
-        return moving
+        val singing = if (l.timed) l.lines.getOrNull(l.index(pos))?.words?.lastOrNull() else null
+        return moving || singing != null && pos < singing.endMs
+    }
+
+    /** The words of a line sung so far, lit over it, the one being sung as far as it is, with a soft edge. */
+    private fun sungWords(c: Canvas, lay: StaticLayout, words: List<LyricWord>, pos: Long, alpha: Int) {
+        val white = Color.argb(alpha, 255, 255, 255)
+        var from = 0
+        for (w in words) {
+            val end = from + w.text.trimEnd().length
+            val f = w.sung(pos)
+            if (f <= 0f || end > lay.text.length) return
+            var done = 0f
+            for (row in lay.getLineForOffset(from)..lay.getLineForOffset(max(from, end - 1))) {
+                val a = max(from, lay.getLineStart(row))
+                val b = min(end, lay.getLineEnd(row))
+                if (b <= a) continue
+                val share = (b - a).toFloat() / (end - from)
+                val part = ((f - done) / share).coerceIn(0f, 1f)
+                done += share
+                if (part <= 0f) break
+                val rtl = lay.isRtlCharAt(a)
+                val x0 = lay.getPrimaryHorizontal(a)
+                val x1 = if (b < lay.getLineVisibleEnd(row)) lay.getPrimaryHorizontal(b) else if (rtl) lay.getLineLeft(row) else lay.getLineRight(row)
+                if (part < 1f) {
+                    val edge = x0 + (x1 - x0) * part * (1 + SOFT)
+                    lay.paint.shader = LinearGradient(edge - (x1 - x0) * SOFT, 0f, edge, 0f, white, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                    lay.paint.alpha = 255
+                } else {
+                    lay.paint.color = white
+                }
+                c.save()
+                c.clipRect(min(x0, x1), lay.getLineTop(row).toFloat(), max(x0, x1), lay.getLineBottom(row).toFloat())
+                lay.draw(c)
+                c.restore()
+                lay.paint.shader = null
+            }
+            from += w.text.length
+        }
     }
 
     private fun speakerShown(l: Lyrics, i: Int): String? {
@@ -468,6 +508,8 @@ class Stage {
         private val REGULAR = Typeface.create("sans-serif", Typeface.NORMAL)
         private const val GOLD = 0xFFE8B04B.toInt()
         private const val SMALL = 0.66f
+        private const val UNSUNG = 0.52f
+        private const val SOFT = 0.25f
 
         fun paletteAccent(b: Bitmap): Int {
             val pal = Palette.from(b).maximumColorCount(16).generate()

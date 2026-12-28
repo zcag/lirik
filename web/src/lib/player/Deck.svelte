@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte'
+  import { onDestroy, type Snippet } from 'svelte'
   import type { Playing } from '../api'
   import Icon from '../common/Icon.svelte'
   import { artists, canDo, control, deviceIcon, fromWords } from '../player.svelte'
@@ -9,8 +9,8 @@
   // The player's deck: cover, title, artists, where it is from, progress,
   // controls, device and volume. open, when given, is where the cover and
   // title lead (else the title leads to the track); sides hides shuffle
-  // and repeat but keeps their room.
-  let { s, pos, open, sides = true }: { s: Playing; pos: number; open?: string; sides?: boolean | 'hidden' } = $props()
+  // and repeat but keeps their room; tail goes at the end of the last row.
+  let { s, pos, open, tail, sides = true }: { s: Playing; pos: number; open?: string; tail?: Snippet; sides?: boolean | 'hidden' } = $props()
 
   let vol = $state<number>()
   let volTimer: ReturnType<typeof setTimeout>
@@ -57,6 +57,7 @@
         <input type="range" min="0" max="100" value={vol ?? s.volume} style="--p: {vol ?? s.volume}%" aria-label="Volume" oninput={(e) => setVolume(Number(e.currentTarget.value))} />
       </label>
     {/if}
+    {#if tail}<span class="tail">{@render tail()}</span>{/if}
   </div>
 </section>
 
@@ -139,6 +140,13 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .tail {
+    flex: none;
+    margin: -8px -8px -8px auto;
+  }
+  .vol + .tail {
+    margin-left: -8px;
   }
   .vol {
     margin-left: auto;

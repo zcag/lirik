@@ -5,19 +5,20 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"github.com/zcag/lirik/now"
 )
 
 func TestParseLRC(t *testing.T) {
-	got := ParseLRC("[ar:Someone]\n[offset:+250]\n[00:12.5]first <00:12.80>line\n[01:02.345][00:20.00]  chorus  \nno stamp\n[00:30.00]\n")
-	want := []now.Line{{AtMs: 12250, Text: "first line"}, {AtMs: 19750, Text: "chorus"}, {AtMs: 29750, Text: ""}, {AtMs: 62095, Text: "chorus"}}
+	got := ParseLRC("[ar:Someone]\n[offset:+250]\n[00:12.5]first  <00:12.80>line\n[01:02.345][00:20.00]  chorus  \nno stamp\n[00:30.00]\n")
+	want := []now.Line{{AtMs: 12250, Text: "first line", Words: []now.Word{{AtMs: 12250, EndMs: 12550, Text: "first "}, {AtMs: 12550, EndMs: 13150, Text: "line"}}}, {AtMs: 19750, Text: "chorus"}, {AtMs: 29750, Text: ""}, {AtMs: 62095, Text: "chorus"}}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v", got)
 	}
 	for i := range want {
-		if got[i] != want[i] {
+		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("line %d: got %+v, want %+v", i, got[i], want[i])
 		}
 	}

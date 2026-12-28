@@ -226,6 +226,21 @@ header {
   box-decoration-break: clone;
   text-shadow: 0 0 26px color-mix(in oklab, var(--tint) 45%, transparent);
 }
+.line.active .words.timed,
+.cur .words.timed {
+  background: none;
+}
+.line.active .timed span,
+.cur .timed span {
+  --fill: 0;
+  --edge: calc(var(--fill) * 125%);
+  background: linear-gradient(90deg, var(--ink) calc(var(--edge) - 25%), color-mix(in oklab, var(--ink) 45%, transparent) var(--edge));
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.cur .timed span {
+  --ink: #fff;
+}
 .line.next {
   color: color-mix(in oklab, var(--ink) 72%, transparent);
   transform: scale(0.985);

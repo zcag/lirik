@@ -26,7 +26,8 @@ import androidx.lifecycle.LifecycleOwner
 
 /**
  * The car's now playing stage: [Stage] drawn straight onto the head unit's surface, with play/pause, previous and next
- * in the action strip and the first of [extra] after them. [fullWidth] (a NavigationTemplate) gives the stage the whole
+ * in the action strip and, since a strip holds four, one more: the flag when the source takes one ([NowState.flagged]),
+ * else the first of [extra]. [fullWidth] (a NavigationTemplate) gives the stage the whole
  * app area; otherwise a MapWithContentTemplate shows [panel] beside it (default: up next, with fixed row titles so
  * each update is a refresh).
  */
@@ -116,7 +117,7 @@ open class StageScreen(
         try { stage.draw(c, SystemClock.elapsedRealtime()) } finally { s.unlockCanvasAndPost(c) }
     }
 
-    private fun templateKey(s: NowState) = "${s.playing}|${s.showLyrics}|${s.upNext.take(3).joinToString { it.key }}|${s.track?.key}"
+    private fun templateKey(s: NowState) = "${s.playing}|${s.showLyrics}|${s.flagged}|${s.upNext.take(3).joinToString { it.key }}|${s.track?.key}"
 
     private fun icon(res: Int) = CarIcon.Builder(IconCompat.createWithResource(carContext, res)).build()
 
@@ -127,7 +128,10 @@ open class StageScreen(
             .addAction(Action.Builder().setIcon(icon(if (s.playing) R.drawable.ns_pause else R.drawable.ns_play)).setOnClickListener { source.command(Command.PLAY_PAUSE) }.build())
             .addAction(Action.Builder().setIcon(icon(R.drawable.ns_prev)).setOnClickListener { source.command(Command.PREVIOUS) }.build())
             .addAction(Action.Builder().setIcon(icon(R.drawable.ns_next)).setOnClickListener { source.command(Command.NEXT) }.build())
-        extra.take(1).forEach(strip::addAction)
+        val flag = s.flagged?.let { on ->
+            Action.Builder().setIcon(icon(if (on) R.drawable.ns_flag_on else R.drawable.ns_flag)).setOnClickListener { source.command(Command.TOGGLE_FLAG) }.build()
+        }
+        (flag ?: extra.firstOrNull())?.let(strip::addAction)
         if (fullWidth) return NavigationTemplate.Builder().setActionStrip(strip.build()).build()
         return MapWithContentTemplate.Builder()
             .setContentTemplate(panel?.invoke(s) ?: upNextPanel(s))

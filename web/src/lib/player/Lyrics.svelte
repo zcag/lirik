@@ -2,7 +2,8 @@
   import { onDestroy, tick } from 'svelte'
   import type { LyricLine, Playing } from '../api'
   import { extras, readingOf } from '../extras.svelte'
-  import { canDo, control, lineAt, positionOf, ticking } from '../player.svelte'
+  import { canDo, control, positionOf, ticking } from '../player.svelte'
+  import { lineStarts, sungAt } from '../sung'
   import Bars from './Bars.svelte'
   import LyricsCredit from './LyricsCredit.svelte'
 
@@ -10,12 +11,11 @@
   // the song and are not scrolled by hand.
   let { s, big = false, scale = 1, compact = false }: { s: Playing; big?: boolean; scale?: number; compact?: boolean } = $props()
 
-  const LEAD = 250
   const HOLD = 3500
-  const GAP = 6000
 
   const lyrics = $derived(s.lyrics)
   const lines = $derived(lyrics?.synced ? lyrics.lines : [])
+  const starts = $derived(lineStarts(lines))
   const trackKey = $derived(`${s.key}|${s.track.id ?? s.track.title}`)
   const seekable = $derived(canDo(s, 'seek'))
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -53,11 +53,7 @@
 
   const stop = ticking((now) => {
     if (!lines.length) return
-    const pos = positionOf(s, now) + LEAD
-    const i = lineAt(lines, pos)
-    const at = i >= 0 ? lines[i].at : 0
-    const next = lines[i + 1]?.at ?? Math.min(at + 5000, s.track.durationMs ?? at + 5000)
-    const isGap = i < 0 ? lines[0].at > 2500 : !lines[i].text.trim() || (next - at > GAP && pos - at > 4500)
+    const { i, gap: isGap, fill, words } = sungAt(lines, starts, positionOf(s, now), s.track.durationMs)
     if (i !== active || isGap !== gap) {
       active = i
       gap = isGap
@@ -68,7 +64,9 @@
       follow(active)
     }
     const el = scroller?.querySelector<HTMLElement>(`[data-i="${i}"] .words`)
-    if (el) el.style.setProperty('--fill', String(Math.max(0, Math.min(1, (pos - at) / Math.max(400, Math.min(next - at, 6000))))))
+    if (!el) return
+    if (words) words.forEach((f, k) => (el.children[k] as HTMLElement | undefined)?.style.setProperty('--fill', String(f)))
+    else el.style.setProperty('--fill', String(fill))
   })
   onDestroy(() => {
     stop()
@@ -150,7 +148,7 @@
           aria-current={i === active ? 'true' : undefined}
           onclick={() => seek(l.at)}
         >
-          <span class="words">{l.text}</span>{#if ready && extras.notes && !big && l.note && i !== active}<span class="mark" aria-hidden="true"></span>{/if}
+          <span class="words" class:timed={l.words}>{#if l.words}{#each l.words as w, k (k)}<span>{w.text}</span>{/each}{:else}{l.text}{/if}</span>{#if ready && extras.notes && !big && l.note && i !== active}<span class="mark" aria-hidden="true"></span>{/if}
           {#each subs(l, i === active) as x (x.kind)}<span class="sub {x.kind}">{x.text}</span>{/each}
         </button>
         {#if i === active && gap}<div class="breath" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span></div>{/if}
@@ -332,6 +330,19 @@
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
     text-shadow: 0 0 28px color-mix(in oklab, var(--art-tint, var(--on-media)) 35%, transparent);
+  }
+  .lyrics .line.active .words.timed {
+    background: none;
+  }
+  .line.active .timed span {
+    --fill: 0;
+    --edge: calc(var(--fill) * 125%);
+    background: linear-gradient(90deg, var(--on-media) calc(var(--edge) - 25%), color-mix(in oklab, var(--on-media) var(--unsung, 45%), transparent) var(--edge));
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  .big {
+    --unsung: 58%;
   }
   @media (hover: hover) {
     .line:not(:disabled):not(.active):hover {

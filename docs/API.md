@@ -39,6 +39,8 @@ own credentials, below.
 - `deviceKind` is computer, phone, speaker, tv, car or other. `track.kind` is track (the default), episode, ad or talk.
 - `lyrics.origin` is `manual` (given through this API), `player` (the source's own) or `lookup`. `lyricsState` is `found`,
   `none` or `looking`. An instrumental has `instrumental: true` and no lines.
+- A line has `words` when their times are known: `[{"at": 2100, "end": 2500, "text": "Paper "}, ...]`, the line's `text` cut up
+  (put together they are the text, spaces and all), each with when it starts and ends. `lyrics.wordsBy` says what timed them.
 - `lyricsFlag` is the song's open entry on the lyrics list.
 - `extras` (top level) is true when lirik can make translations and readings ([Extras](#extras)); `lyrics.extras` and the
   extra fields on each line are there once they are asked for.
@@ -69,8 +71,8 @@ recording plays (same title and first artist, length within 2 s), and close the 
 ```
 
 Name the song by `title`, `artist`, `durationMs` (and `audioMs` for a video of it), or by `session` (a key from the player,
-with `title` as a check: it is refused when that session has moved on to another song). `text` is LRC (`[mm:ss.xx]`) or plain
-lines. `source`, `url` and `note` show in the lyrics' credit, the public page's too. `DELETE /api/v1/lyrics` with the same song
+with `title` as a check: it is refused when that session has moved on to another song). `text` is LRC (`[mm:ss.xx]`, with `<mm:ss.xx>`
+before words that are timed too) or plain lines. `source`, `url` and `note` show in the lyrics' credit, the public page's too. `DELETE /api/v1/lyrics` with the same song
 drops lyrics given before.
 
 `GET /api/v1/lyrics/own` is every song given lyrics, `{"songs": [...]}`, newest first: `title`, `artist`, `album`,
@@ -78,6 +80,22 @@ drops lyrics given before.
 `lyrics` (with `lines`, `synced`, `source`, `url`, `note` and `at`, when they were given). Where it was heard comes from the
 session the lyrics were set for, else the song's entry on the list, else the next time it plays. Drop one with `DELETE /api/v1/lyrics`
 and its `title`, `artist` and `durationMs`.
+
+### Word times
+
+`PUT /api/v1/lyrics/words` says when the words of the lyrics a song shows are sung, without touching the lyrics:
+
+```json
+{"title": "Paper Lanterns", "artist": "The Night Shift", "durationMs": 48000, "by": "an aligner 1.0",
+ "lines": [{"at": 2000, "words": [{"at": 2100, "end": 2500, "text": "Paper"}, {"at": 2600, "end": 3000, "text": "lanterns"}]},
+           {"at": 7000}]}
+```
+
+Name the song as for `PUT /api/v1/lyrics`. `lines` has exactly one entry per line shown, in order, with that line's own `at`
+(another time is refused with 409: the lyrics have changed). The words of a line must spell it, spaces aside; `end` is
+optional. A line without `words` keeps its even sweep. The times are kept for exactly these lines: when the song shows other
+words or other line times they no longer show, and they are back if those lines are. Lyrics that came with word times keep
+their own. `DELETE /api/v1/lyrics/words` with the song drops them.
 
 ### Extras
 

@@ -21,6 +21,8 @@
   let owner = $state<boolean | undefined>(shared || undefined)
   let box = $state<HTMLElement>()
   let height = $state(0)
+  // on the public page, only while its controls are unlocked
+  let mayFlag = $state(!shared)
 
   const check = () =>
     api
@@ -48,7 +50,10 @@
     if (shared) {
       const c = q.get('c') ?? ''
       controlThrough((_, cmd) => playerApi.controlShared(c, cmd))
-      return followShare(q.get('k') ?? '', c, (p, keys) => setPlayer(p.view ? withKey(p.view, keys) : { sessions: [], now: new Date().toISOString() }))
+      return followShare(q.get('k') ?? '', c, (p, keys) => {
+        mayFlag = p.controls === 'on'
+        setPlayer(p.view ? withKey(p.view, keys) : { sessions: [], now: new Date().toISOString() })
+      })
     }
     if (owner) return followPlayer(() => (owner = false))
   })
@@ -74,7 +79,7 @@
   {#if owner === false}
     <a class="signin" href="/" target="_blank" rel="noopener"><Icon name="music" size={16} /> Open lirik to sign in</a>
   {:else if owner && player.loaded}
-    <PlayerCard open={shared ? NOW_PLAYING : `/${href('now')}`} {surface} size={q.get('size') === 'large' ? 'large' : 'compact'} />
+    <PlayerCard flag={mayFlag ? (shared ? playerApi.flagShared(q.get('c') ?? '') : playerApi.flag) : undefined} open={shared ? NOW_PLAYING : `/${href('now')}`} {surface} size={q.get('size') === 'large' ? 'large' : 'compact'} />
   {/if}
 </div>
 

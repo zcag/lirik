@@ -22,8 +22,7 @@ const (
 // extrasState holds extras read or made lately, by extras.Key: a nil entry
 // is one looked for and not there, so it is made only when asked.
 type extrasState struct {
-	made    map[string]*extras.Made
-	order   []string
+	made    recent[*extras.Made]
 	loading map[string]bool
 	making  map[string]bool
 	failed  map[string]failure
@@ -36,7 +35,7 @@ type failure struct {
 }
 
 func (h *Hub) startExtras() {
-	h.ext = extrasState{made: map[string]*extras.Made{}, loading: map[string]bool{}, making: map[string]bool{}, failed: map[string]failure{},
+	h.ext = extrasState{made: newRecent[*extras.Made](extrasInMemory), loading: map[string]bool{}, making: map[string]bool{}, failed: map[string]failure{},
 		slots: make(chan struct{}, extrasAtOnce)}
 }
 
@@ -50,15 +49,6 @@ func (h *Hub) extrasLang() string {
 	return "en"
 }
 
-func (h *Hub) keep(k string, m *extras.Made) {
-	h.ext.made[k] = m
-	h.ext.order = append(slices.DeleteFunc(h.ext.order, func(o string) bool { return o == k }), k)
-	for len(h.ext.order) > extrasInMemory {
-		delete(h.ext.made, h.ext.order[0])
-		h.ext.order = h.ext.order[1:]
-	}
-}
-
 // withExtras is l with the extras of its words, when there are any or
 // they are being made; the caller holds h.mu. Extras not in memory are
 // read from the store, and shown once read.
@@ -67,7 +57,7 @@ func (h *Hub) withExtras(l *now.Lyrics) *now.Lyrics {
 		return l
 	}
 	k := extras.Key(l.Lines, h.extrasLang())
-	if m, ok := h.ext.made[k]; ok && m != nil {
+	if m, ok := h.ext.made.get(k); ok && m != nil {
 		s := m.Song
 		s.State = "ready"
 		return extras.Apply(l, m, s)
@@ -78,7 +68,7 @@ func (h *Hub) withExtras(l *now.Lyrics) *now.Lyrics {
 	if f, ok := h.ext.failed[k]; ok && time.Since(f.at) < extrasRetry {
 		return extras.Apply(l, nil, now.Extras{State: "failed", Lang: h.extrasLang(), Error: f.err})
 	}
-	if _, ok := h.ext.made[k]; !ok && !h.ext.loading[k] {
+	if _, ok := h.ext.made.get(k); !ok && !h.ext.loading[k] {
 		h.ext.loading[k] = true
 		go h.loadExtras(k)
 	}
@@ -89,9 +79,9 @@ func (h *Hub) loadExtras(k string) {
 	m, _, err := h.Store.Extras(h.ctx, k)
 	h.mu.Lock()
 	delete(h.ext.loading, k)
-	_, decided := h.ext.made[k]
+	_, decided := h.ext.made.get(k)
 	if err == nil && !decided {
-		h.keep(k, m)
+		h.ext.made.put(k, m)
 	}
 	h.mu.Unlock()
 	if err != nil {
@@ -109,7 +99,7 @@ func (h *Hub) makeExtras(l *now.Lyrics, t now.Track) {
 		return
 	}
 	k := extras.Key(l.Lines, h.extrasLang())
-	if m := h.ext.made[k]; m != nil || h.ext.making[k] {
+	if m, _ := h.ext.made.get(k); m != nil || h.ext.making[k] {
 		return
 	}
 	if f, ok := h.ext.failed[k]; ok && time.Since(f.at) < extrasRetry {
@@ -126,7 +116,7 @@ func (h *Hub) makeExtras(l *now.Lyrics, t now.Track) {
 			h.ext.failed[k] = failure{time.Now(), err.Error()}
 		} else {
 			delete(h.ext.failed, k)
-			h.keep(k, m)
+			h.ext.made.put(k, m)
 		}
 		h.mu.Unlock()
 		if err != nil {
@@ -249,7 +239,7 @@ func (h *Hub) SetExtras(ctx context.Context, g GivenExtras, by string) (*now.Lyr
 		return nil, err
 	}
 	h.mu.Lock()
-	h.keep(k, m)
+	h.ext.made.put(k, m)
 	delete(h.ext.failed, k)
 	l = h.withExtras(l)
 	h.mu.Unlock()
@@ -264,7 +254,7 @@ func (h *Hub) DropExtrasKey(ctx context.Context, k string) error {
 		return err
 	}
 	h.mu.Lock()
-	h.keep(k, nil)
+	h.ext.made.put(k, nil)
 	delete(h.ext.failed, k)
 	h.mu.Unlock()
 	h.changed()

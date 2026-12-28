@@ -1,4 +1,4 @@
-import { shift } from './report.js'
+import { moved, shift } from './report.js'
 
 /**
  * What the YouTube page shows for a tab, or null when its video is not a
@@ -9,8 +9,8 @@ import { shift } from './report.js'
  * popup) moves either. flag is the user's open flag on the song's lyrics in
  * lirik, null without one. extras are what the user shows beside the
  * lyrics (translation, reading, notes), extrasOn whether lirik can make
- * them; lirik's extras of the extension's own lyrics are carried over to
- * them, line by line by their words.
+ * them; lirik's extras and word times of the extension's own lyrics are
+ * carried over to them.
  */
 export function stageView({ s, r, local, offsetMs = 0, echo, lirik, overlay, looking = false, extras = {}, extrasOn = false }) {
   const fresh = echo?.trackId === s.videoId ? echo : null
@@ -25,7 +25,7 @@ export function stageView({ s, r, local, offsetMs = 0, echo, lirik, overlay, loo
     }
   }
   const fromlirik = Boolean(fresh?.lyrics && fresh.lyrics.origin !== 'player')
-  let lyrics = fromlirik ? shift(fresh.lyrics, offsetMs) : withExtras(local, fresh?.lyrics)
+  let lyrics = fromlirik ? shift(fresh.lyrics, offsetMs) : withAdded(local, fresh?.lyrics)
   if (lyrics && !lyrics.instrumental && !lyrics.lines?.some(l => l.text.trim())) lyrics = null
   const { title, artists, album, via } = r.song
   return {
@@ -38,8 +38,17 @@ export function stageView({ s, r, local, offsetMs = 0, echo, lirik, overlay, loo
   }
 }
 
-function withExtras(local, echoed) {
-  if (!local || !echoed?.extras) return local
-  const by = new Map(echoed.lines.map(({ at, text, ...x }) => [text.trim(), x]))
-  return { ...local, extras: echoed.extras, lines: local.lines.map(l => ({ ...by.get(l.text.trim()), ...l })) }
+/** The extension's lyrics with what lirik adds to them: extras by a line's words, word times line for line. */
+function withAdded(local, echoed) {
+  if (!local || !echoed) return local
+  const same = local.synced && echoed.lines.length === local.lines.length && local.lines.every((l, i) => l.text.trim() === echoed.lines[i].text.trim())
+  const timed = same && echoed.lines.some(l => l.words)
+  if (!echoed.extras && !timed) return local
+  const by = new Map(echoed.lines.map(({ at, text, words, ...x }) => [text.trim(), x]))
+  const added = (l, i) => ({
+    ...(echoed.extras && by.get(l.text.trim())),
+    ...l,
+    ...(timed && echoed.lines[i].words && { words: moved(echoed.lines[i], l.at - echoed.lines[i].at).words }),
+  })
+  return { ...local, ...(echoed.extras && { extras: echoed.extras }), lines: local.lines.map(added) }
 }

@@ -31,5 +31,11 @@ export function report(tabId, s, r, offsetMs, device) {
 
 export function shift(lyrics, offsetMs) {
   if (!offsetMs || !lyrics.synced) return lyrics
-  return { ...lyrics, lines: lyrics.lines.map(l => ({ ...l, at: Math.max(0, l.at + offsetMs) })) }
+  return { ...lyrics, lines: lyrics.lines.map(l => moved(l, offsetMs)) }
+}
+
+/** A line, its words with it, ms later. */
+export function moved(line, ms) {
+  const later = at => Math.max(0, at + ms)
+  return { ...line, at: later(line.at), ...(line.words && { words: line.words.map(w => ({ ...w, at: later(w.at), end: later(w.end) })) }) }
 }

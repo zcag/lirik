@@ -8,8 +8,12 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
+import android.widget.Toast
+import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import io.github.zcag.nowstage.Command
 import io.github.zcag.nowstage.LyricLine
+import io.github.zcag.nowstage.LyricWord
 import io.github.zcag.nowstage.Lyrics
 import io.github.zcag.nowstage.NowSource
 import io.github.zcag.nowstage.NowState
@@ -24,11 +28,11 @@ import java.util.concurrent.Executors
 data class LineExtra(val translation: String, val ipa: String, val respell: String)
 
 /** One player session from lirik's player view (hub.Playing), its position taken at [heardAt] (elapsedRealtime). */
-class Session(
+data class Session(
     val key: String, val title: String, val artists: List<String>, val album: String, val kind: String, val durationMs: Long,
     val player: String, val device: String, val playing: Boolean, val positionMs: Long, val heardAt: Long,
     val can: Set<String>, val art: String, val lyrics: Lyrics?, val instrumental: Boolean, val lyricsState: String,
-    val extrasState: String = "", val lineExtras: List<LineExtra> = emptyList(),
+    val extrasState: String = "", val lineExtras: List<LineExtra> = emptyList(), val flagged: Boolean = false,
 ) {
     fun position(now: Long = SystemClock.elapsedRealtime()) = if (playing) positionMs + (now - heardAt) else positionMs
 
@@ -55,15 +59,19 @@ class Session(
                 t.optLong("durationMs"), o.optString("player"), o.optString("device"), playing, pos, heardAt,
                 o.optJSONArray("can").strings().toSet(), o.optString("art"),
                 lines.takeIf { it.isNotEmpty() }?.let { ls ->
-                    Lyrics(ls.map { LyricLine(if (synced) it.optLong("at") else null, it.optString("text")) }, synced,
+                    Lyrics(ls.map { LyricLine(if (synced) it.optLong("at") else null, it.optString("text"), words = it.optJSONArray("words").words()) }, synced,
                         l?.optString("source")?.ifEmpty { null }, kind == "episode" || kind == "talk")
                 },
                 l?.optBoolean("instrumental") == true,
                 o.optString("lyricsState"),
                 l?.optJSONObject("extras")?.optString("state").orEmpty(),
                 lines.map { LineExtra(it.optString("translation"), it.optString("ipa"), it.optString("respell")) },
+                o.optJSONObject("lyricsFlag") != null,
             )
         }
+
+        private fun JSONArray?.words() = this?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
+            .map { LyricWord(it.optLong("at"), it.optLong("end"), it.optString("text")) }
 
         private fun JSONArray?.strings() = this?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
     }
@@ -168,6 +176,29 @@ object Playing {
         }
     }
 
+    private fun showNow(s: Session) {
+        sessions = listOf(s) + sessions.drop(1)
+        changed()
+    }
+
+    /** Flags what plays now in one tap, with no details, or clears its flag; [said] gets how it went, on the main thread. */
+    fun toggleFlag(said: (String) -> Unit) {
+        val s = current ?: return
+        val body = JSONObject().put("session", s.key).put("title", s.title)
+        showNow(s.copy(flagged = !s.flagged))
+        worker.execute {
+            val err = runCatching {
+                if (s.flagged) Net.send(app, "/api/v1/lyrics/list", body, "DELETE")
+                else Net.send(app, "/api/v1/lyrics/list", body.put("problem", if (s.lyrics == null && !s.instrumental) "missing" else "other"))
+            }.exceptionOrNull()
+            if (err != null) {
+                Log.w(TAG, "flag: ${err.message}")
+                runCatching { fetch() }
+            }
+            main.post { said(if (err != null) "Could not flag the lyrics" else if (s.flagged) "Flag removed" else "Lyrics flagged") }
+        }
+    }
+
     /** A command the way the web client's buttons send it; previous goes back to the start once 3 s are in. */
     fun command(c: Context, cmd: Command) {
         val s = current ?: return
@@ -180,9 +211,7 @@ object Playing {
         }
         if (cmd == Command.PLAY_PAUSE) {
             val now = SystemClock.elapsedRealtime()
-            sessions = listOf(Session(s.key, s.title, s.artists, s.album, s.kind, s.durationMs, s.player, s.device, !s.playing,
-                s.position(now), now, s.can, s.art, s.lyrics, s.instrumental, s.lyricsState, s.extrasState, s.lineExtras)) + sessions.drop(1)
-            changed()
+            showNow(s.copy(playing = !s.playing, positionMs = s.position(now), heardAt = now))
         }
         val ctx = c.applicationContext
         worker.execute {
@@ -200,7 +229,10 @@ class LirikStage(private val c: Context) : NowSource {
 
     override fun observe(listener: (NowState) -> Unit) = Playing.listen(c) { listener(build()) }
 
-    override fun command(c: Command) = Playing.command(this.c, c)
+    override fun command(c: Command) = if (c == Command.TOGGLE_FLAG) Playing.toggleFlag(::say) else Playing.command(this.c, c)
+
+    private fun say(text: String) =
+        if (c is CarContext) CarToast.makeText(c, text, CarToast.LENGTH_SHORT).show() else Toast.makeText(c, text, Toast.LENGTH_SHORT).show()
 
     private fun build(): NowState {
         val s = Playing.current ?: return NowState()
@@ -220,7 +252,8 @@ class LirikStage(private val c: Context) : NowSource {
             art = Playing.cover(s),
             durationMs = s.durationMs,
         )
-        return NowState(track, withExtras(s), emptyList(), s.playing, s.positionMs, s.heardAt)
+        return NowState(track, withExtras(s), emptyList(), s.playing, s.positionMs, s.heardAt,
+            flagged = s.flagged.takeIf { s.kind != "ad" && s.kind != "talk" })
     }
 
     /** The lyrics with one extra under each line, as picked in the web app: the translation, else how to say it. */

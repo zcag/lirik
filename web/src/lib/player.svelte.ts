@@ -133,18 +133,6 @@ export function fmtTime(ms: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
 }
 
-// lineAt is the index of the lyric line sung at ms, -1 before the first.
-export function lineAt(lines: { at: number }[], ms: number): number {
-  let lo = 0
-  let hi = lines.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if (lines[mid].at <= ms) lo = mid + 1
-    else hi = mid
-  }
-  return lo - 1
-}
-
 // ticking runs fn on every frame while the page is visible, until the
 // returned stop is called.
 export function ticking(fn: (now: number) => void): () => void {

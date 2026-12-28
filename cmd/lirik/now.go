@@ -30,6 +30,7 @@ const nowUsage = `lirik now: what plays, from a lirik server.
   --with WHAT          each line with its translation, ipa or respell (how to say it); lirik
                        makes them for the song when it has a provider and none yet
   lirik play|pause|toggle|next|prev|vol N   control what plays first
+  lirik flag           put its lyrics on the list of ones to fix, or take them off again
 
 The server is LIRIK_URL (default http://127.0.0.1:8740) with LIRIK_TOKEN, or the
 url= and token= lines of ~/.config/lirik/client.
@@ -343,9 +344,44 @@ func control(ctx context.Context, cmd string, args []string) error {
 	return c.post(ctx, "/api/v1/player/control", body)
 }
 
+// flagLyrics puts what plays first on the lyrics list with no details, or
+// takes it off when it is there.
+func flagLyrics(ctx context.Context) error {
+	c := newClient()
+	v, err := c.view(ctx)
+	if err != nil {
+		return err
+	}
+	if len(v.Sessions) == 0 {
+		return errors.New("nothing is playing")
+	}
+	s := v.Sessions[0]
+	body := map[string]any{"session": s.Key, "title": s.Track.Title}
+	if s.LyricsFlag != nil {
+		if err := c.send(ctx, http.MethodDelete, "/api/v1/lyrics/list", body); err != nil {
+			return err
+		}
+		fmt.Println("Flag removed:", title(s))
+		return nil
+	}
+	body["problem"] = now.Other
+	if s.Lyrics == nil {
+		body["problem"] = now.Missing
+	}
+	if err := c.post(ctx, "/api/v1/lyrics/list", body); err != nil {
+		return err
+	}
+	fmt.Println("Lyrics flagged:", title(s))
+	return nil
+}
+
 func (c client) post(ctx context.Context, path string, body any) error {
+	return c.send(ctx, http.MethodPost, path, body)
+}
+
+func (c client) send(ctx context.Context, method, path string, body any) error {
 	b, _ := json.Marshal(body)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url+path, bytes.NewReader(b))
+	req, err := http.NewRequestWithContext(ctx, method, c.url+path, bytes.NewReader(b))
 	if err != nil {
 		return err
 	}

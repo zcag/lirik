@@ -79,6 +79,7 @@ type Hub struct {
 	subs    map[chan struct{}]struct{}
 	lyr     lyricsState
 	ext     extrasState
+	words   recent[*store.Words]
 	art     artState
 	plays   playLog
 	share   shareState
@@ -113,6 +114,7 @@ func (h *Hub) Start(ctx context.Context) error {
 		return err
 	}
 	h.startExtras()
+	h.words = newRecent[*store.Words](wordsInMemory)
 	h.art.init()
 	if err := h.Store.EndOpenPlays(ctx); err != nil {
 		return err
@@ -172,7 +174,7 @@ func (h *Hub) report(id int64, sessions []now.Session) {
 	}
 	for _, s := range sessions {
 		if s.Track.Lyrics == nil && s.Track.Title != "" && s.Track.Sung() {
-			if k := lyricsKey(s.Track); !h.lyr.has(k) {
+			if k := lyricsKey(s.Track); !h.lyr.found.has(k) {
 				h.lookLyrics(k, s.Track)
 			}
 		}
@@ -209,7 +211,11 @@ func sameSessions(a, b []now.Session) bool {
 }
 
 func sameLyrics(a, b *now.Lyrics) bool {
-	return (a == nil) == (b == nil) && (a == nil || a.Synced == b.Synced && a.Instrumental == b.Instrumental && slices.Equal(a.Lines, b.Lines))
+	return (a == nil) == (b == nil) && (a == nil || a.Synced == b.Synced && a.Instrumental == b.Instrumental && slices.EqualFunc(a.Lines, b.Lines, sameLine))
+}
+
+func sameLine(a, b now.Line) bool {
+	return a.AtMs == b.AtMs && a.Text == b.Text && a.LineExtras == b.LineExtras && slices.Equal(a.Words, b.Words)
 }
 
 func eqPtr[T comparable](a, b *T) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
@@ -257,7 +263,7 @@ func (h *Hub) playing(src store.Source, s now.Session) Playing {
 		p.Art, p.ArtColor = h.ArtPath+id, h.art.color[id]
 	}
 	p.Lyrics, p.LyricsState = h.lyricsOf(s.Track)
-	p.Lyrics = h.withExtras(p.Lyrics)
+	p.Lyrics = h.dressed(p.Lyrics)
 	p.LyricsFlag = h.lyr.flagFor(s.Track)
 	return p
 }

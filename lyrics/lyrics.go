@@ -224,13 +224,13 @@ func (c Client) get(ctx context.Context, path string, q url.Values, out any) err
 
 var (
 	stamp    = regexp.MustCompile(`^\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]`)
-	wordTime = regexp.MustCompile(`<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>`)
+	wordTime = regexp.MustCompile(`<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>`)
 	offsetTg = regexp.MustCompile(`(?i)^\[offset:\s*([+-]?\d+)\]`)
 )
 
-// ParseLRC reads LRC lines, a line with several stamps once per stamp, the
-// word stamps of enhanced LRC dropped, and the [offset:] tag applied
-// (positive is earlier). Lines come out in time order.
+// ParseLRC reads LRC lines, a line with several stamps once per stamp, with
+// its words timed where enhanced LRC stamps them, and the [offset:] tag
+// applied (positive is earlier). Lines come out in time order.
 func ParseLRC(s string) []now.Line {
 	var out []now.Line
 	var offset int64
@@ -252,12 +252,50 @@ func ParseLRC(s string) []now.Line {
 		if len(at) == 0 {
 			continue
 		}
-		text := strings.TrimSpace(strings.Join(strings.Fields(wordTime.ReplaceAllString(line, "")), " "))
+		text := strings.Join(strings.Fields(wordTime.ReplaceAllString(line, "")), " ")
+		words := stampedWords(line, at[0])
 		for _, t := range at {
-			out = append(out, now.Line{AtMs: max(t-offset, 0), Text: text})
+			l := now.Line{AtMs: max(t-offset, 0), Text: text}
+			for _, w := range words {
+				w.AtMs = max(w.AtMs+t-at[0]-offset, 0)
+				if w.EndMs != 0 {
+					w.EndMs = max(w.EndMs+t-at[0]-offset, 0)
+				}
+				l.Words = append(l.Words, w)
+			}
+			out = append(out, l)
 		}
 	}
 	slices.SortStableFunc(out, func(a, b now.Line) int { return int(a.AtMs - b.AtMs) })
+	FitAll(&now.Lyrics{Synced: true, Lines: out})
+	return out
+}
+
+// stampedWords are the words of an enhanced LRC line: each stamp starts
+// the text after it and ends the one before; text before the first stamp
+// starts with the line.
+func stampedWords(line string, at int64) []now.Word {
+	stamps := wordTime.FindAllStringSubmatchIndex(line, -1)
+	if stamps == nil {
+		return nil
+	}
+	var out []now.Word
+	from := 0
+	add := func(text string, end int64) {
+		if strings.TrimSpace(text) != "" {
+			out = append(out, now.Word{AtMs: at, EndMs: end, Text: text})
+		}
+	}
+	for _, m := range stamps {
+		frac := ""
+		if m[6] >= 0 {
+			frac = line[m[6]:m[7]]
+		}
+		t := ms(line[m[2]:m[3]], line[m[4]:m[5]], frac)
+		add(line[from:m[0]], t)
+		at, from = t, m[1]
+	}
+	add(line[from:], 0)
 	return out
 }
 

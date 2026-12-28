@@ -109,6 +109,21 @@ func (s *Server) routes() {
 	})
 	s.owner("PUT /api/v1/lyrics/extras", setExtras)
 	s.owner("DELETE /api/v1/lyrics/extras", setExtras)
+	setWords := func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var g hub.GivenWords
+		if err := decode(r, &g); err != nil {
+			return nil, err
+		}
+		if r.Method == http.MethodDelete {
+			g.Lines = nil
+		} else if len(g.Lines) == 0 {
+			return nil, fmt.Errorf("%w: lines are required, one per line of the lyrics", hub.ErrInvalid)
+		}
+		l, err := s.Hub.SetWords(r.Context(), g)
+		return map[string]any{"lyrics": l}, err
+	}
+	s.owner("PUT /api/v1/lyrics/words", setWords)
+	s.owner("DELETE /api/v1/lyrics/words", setWords)
 	set := func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var g hub.Given
 		if err := decode(r, &g); err != nil {

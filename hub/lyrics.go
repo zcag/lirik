@@ -31,8 +31,7 @@ const (
 var LyricsWait = 4 * time.Second
 
 type lyricsState struct {
-	found   map[string]*now.Lyrics
-	order   []string
+	found   recent[*now.Lyrics]
 	own     map[string]store.Own
 	open    []now.Flag
 	listed  map[string]bool
@@ -44,8 +43,6 @@ type lookup struct {
 	lyrics *now.Lyrics
 	err    error
 }
-
-func (l *lyricsState) has(k string) bool { _, ok := l.found[k]; return ok }
 
 func (h *Hub) startLyrics(ctx context.Context) error {
 	own, err := h.Store.OwnLyrics(ctx)
@@ -60,7 +57,7 @@ func (h *Hub) startLyrics(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	h.lyr = lyricsState{found: map[string]*now.Lyrics{}, own: own, open: open, listed: map[string]bool{}, looking: map[string]*lookup{}}
+	h.lyr = lyricsState{found: newRecent[*now.Lyrics](lyricsInMemory), own: own, open: open, listed: map[string]bool{}, looking: map[string]*lookup{}}
 	for _, f := range all {
 		h.lyr.listed[flagSong(f)] = true
 	}
@@ -138,7 +135,7 @@ func (h *Hub) lyricsOf(t now.Track) (*now.Lyrics, string) {
 		}
 		return l, "found"
 	}
-	found, ok := h.lyr.found[lyricsKey(t)]
+	found, ok := h.lyr.found.get(lyricsKey(t))
 	switch {
 	case ok && found != nil:
 		return found, "found"
@@ -162,12 +159,7 @@ func (h *Hub) lookLyrics(k string, t now.Track) *lookup {
 		delete(h.lyr.looking, k)
 		close(l.done)
 		if l.err == nil {
-			h.lyr.found[k] = l.lyrics
-			h.lyr.order = append(slices.DeleteFunc(h.lyr.order, func(o string) bool { return o == k }), k)
-			for len(h.lyr.order) > lyricsInMemory {
-				delete(h.lyr.found, h.lyr.order[0])
-				h.lyr.order = h.lyr.order[1:]
-			}
+			h.lyr.found.put(k, l.lyrics)
 		}
 		h.mu.Unlock()
 		if l.err != nil {
@@ -219,11 +211,11 @@ func (h *Hub) LyricsFor(ctx context.Context, t now.Track) (*now.Lyrics, string, 
 	h.mu.Lock()
 	if l := h.lyr.ownFor(t); l != nil {
 		defer h.mu.Unlock()
-		return h.withExtras(l), "found", nil
+		return h.dressed(l), "found", nil
 	}
-	if l, ok := h.lyr.found[k]; ok {
+	if l, ok := h.lyr.found.get(k); ok {
 		defer h.mu.Unlock()
-		return h.withExtras(l), state(l), nil
+		return h.dressed(l), state(l), nil
 	}
 	look := h.lookLyrics(k, t)
 	h.mu.Unlock()
@@ -239,7 +231,7 @@ func (h *Hub) LyricsFor(ctx context.Context, t now.Track) (*now.Lyrics, string, 
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.withExtras(look.lyrics), state(look.lyrics), nil
+	return h.dressed(look.lyrics), state(look.lyrics), nil
 }
 
 func state(l *now.Lyrics) string {

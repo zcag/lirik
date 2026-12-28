@@ -116,8 +116,8 @@ The [Android app](android) does three things:
 - **A native full-screen stage** for whatever lirik shows: the lyrics large, the line sung now lit.
 
 The same stage runs on **Android Auto**, drawn straight onto the car's screen rather than squeezed into a stock media
-template. Tap the lyrics to switch between the lyrics over the whole area and the cover beside them; play, previous and
-next sit at the top.
+template. Tap the lyrics to switch between the lyrics over the whole area and the cover beside them; play, previous,
+next and a one-tap flag for wrong lyrics sit at the top.
 
 <picture>
   <img src="docs/img/car.webp" alt="Two Android Auto screens. On the left, lirik in Lyrics mode: a slim header with the cover of Greensleeves, Mira Vale, Harbour Lights, Desk speaker and the time, and the line To cast me off discourteously very large. On the right, Song mode: the cover large on the left with title, artist and progress, the lyrics on the right.">
@@ -182,6 +182,9 @@ from and opens the record.
 else and follow the song to every player that plays the same recording. The **Your lyrics** page lists them to search,
 read with their times, and drop.
 
+When the words of a line are timed too, it lights word by word, on every screen: from enhanced LRC, or given later through
+the [API](docs/API.md#word-times), which leaves the lyrics as they are.
+
 ## Translation, reading and notes
 
 For songs in a language you don't speak, lirik can show under each sung line its **translation**, **how to say it**
@@ -211,7 +214,7 @@ A small local model translates passably but is often wrong on how to say a line;
 </picture>
 
 Flag a song from the player, the public page or the YouTube panel: no lyrics, wrong words, out of sync, with a note and the
-moment. A song that played a minute with none joins the list by itself.
+moment. In the car, on the phone's stage, on an embed card and with `lirik flag` it is one tap, with nothing to fill in. A song that played a minute with none joins the list by itself.
 
 lirik does not guess at fixes. Giving a song lyrics closes its entries, and anything can do that: you by hand, a script over
 the [API](docs/API.md#lyrics), or an AI agent over MCP that finds the real words, times them to the recording and sets

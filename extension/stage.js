@@ -1,9 +1,8 @@
 (() => {
   for (const old of document.querySelectorAll('[data-lirik-stage]')) old.remove()
-  const { lineAt } = globalThis.lirikLines
+  const { lineStarts, sungAt } = globalThis.lirikLines
   const LEAD = 250
   const HOLD = 3500
-  const GAP = 6000
   const PREVIEW = 3000
   const music = location.hostname.startsWith('music.')
   const lyricsTab = '#tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"]'
@@ -20,6 +19,7 @@
   let view = null
   let alive = true
   let folded = false
+  let starts = []
   let lyricsKey = ''
   let active = -2
   let gap = false
@@ -349,6 +349,7 @@
     introCount = ''
     gap = false
     const l = v.lyrics
+    starts = l?.synced ? lineStarts(l.lines) : []
     body.className = 'body'
     if (v.lyricsState === 'looking') {
       body.classList.add('looking')
@@ -381,7 +382,7 @@
         b.type = 'button'
         b.dataset.i = i
         b.disabled = !v.can.includes('seek')
-        b.append(text('span', 'words', x.text), ...subs(v, x).map(([k, t]) => text('span', 'sub ' + k, t)))
+        b.append(sungWords(h('span', 'words'), x), ...subs(v, x).map(([k, t]) => text('span', 'sub ' + k, t)))
         b.onclick = () => { holdUntil = 0; seek(x.at) }
         kids.push(b)
       })
@@ -389,6 +390,20 @@
       body.replaceChildren(...kids)
     }
     body.scrollTop = 0
+  }
+
+  /** Puts a line in el, a span per word when their times are known. */
+  function sungWords(el, line) {
+    el.classList.toggle('timed', Boolean(line?.words))
+    if (line?.words) el.replaceChildren(...line.words.map(w => text('span', '', w.text)))
+    else el.textContent = line?.text ?? ''
+    return el
+  }
+
+  function fillWords(el, fill, words) {
+    if (!el) return
+    if (words) words.forEach((f, k) => el.children[k]?.style.setProperty('--fill', String(f)))
+    else el.style.setProperty('--fill', String(fill))
   }
 
   function subs(v, x) {
@@ -439,11 +454,7 @@
     }
     if (!lines.length) return
     const pos = t + LEAD
-    const i = lineAt(lines, pos)
-    const at = i >= 0 ? lines[i].at : 0
-    const next = lines[i + 1]?.at ?? at + 5000
-    const isGap = i < 0 ? lines[0].at > 2500 : !lines[i].text.trim() || (next - at > GAP && pos - at > 4500)
-    const fill = String(Math.max(0, Math.min(1, (pos - at) / Math.max(400, Math.min(next - at, 6000)))))
+    const { i, gap: isGap, fill, words } = sungAt(lines, starts, t)
     const up = isGap ? sung(lines, i + 1) : -1
     if (i !== active || isGap !== gap) {
       for (const el of body.querySelectorAll('.line, .breath')) {
@@ -469,7 +480,7 @@
       holdUntil = 0
       follow(active)
     }
-    body.querySelector(`.line[data-i="${i}"] .words`)?.style.setProperty('--fill', fill)
+    fillWords(body.querySelector(`.line[data-i="${i}"] .words`), fill, words)
 
     const singing = i >= 0 && !isGap && lines[i].text.trim()
     const soon = up >= 0 && lines[up].at - pos < PREVIEW ? up : -1
@@ -477,7 +488,7 @@
     if (key !== overlayKey) {
       overlayKey = key
       const after = singing ? sung(lines, i + 1) : -1
-      ov.querySelector('.words').textContent = singing ? lines[i].text : ''
+      sungWords(ov.querySelector('.words'), singing ? lines[i] : null)
       ov.querySelector('.ovx').textContent = singing ? ovExtra(lines[i]) : ''
       ov.querySelector('.nxt').textContent = singing
         ? after >= 0 && lines[after].at - lines[i].at < 12000 ? lines[after].text : ''
@@ -488,7 +499,7 @@
       ov.classList.toggle('empty', !key)
       ov.classList.toggle('preview', !singing && soon >= 0)
     }
-    ov.querySelector('.words').style.setProperty('--fill', fill)
+    if (singing) fillWords(ov.querySelector('.words'), fill, words)
   }
 
   chrome.runtime.onMessage.addListener(msg => {

@@ -54,13 +54,26 @@ type Lyrics struct {
 	// it is about, and each line's translation, reading and notes. They
 	// are made on request, only with a provider set up.
 	Extras *Extras `json:"extras,omitempty"`
+	// WordsBy says what timed the lines' words, when they came apart from
+	// the lyrics.
+	WordsBy string `json:"wordsBy,omitempty"`
 }
 
-// Line is one sung line; its extras come with the lyrics' Extras.
+// Line is one sung line; its extras come with the lyrics' Extras. Words,
+// when their times are known, are Text cut up: put together they are Text.
 type Line struct {
-	AtMs int64  `json:"at"`
-	Text string `json:"text"`
+	AtMs  int64  `json:"at"`
+	Text  string `json:"text"`
+	Words []Word `json:"words,omitempty"`
 	LineExtras
+}
+
+// Word is one word of a line, with the spaces after it, and when it is
+// sung.
+type Word struct {
+	AtMs  int64  `json:"at"`
+	EndMs int64  `json:"end"`
+	Text  string `json:"text"`
 }
 
 // LineExtras are one line's extras: its language (ISO 639-1), the line in

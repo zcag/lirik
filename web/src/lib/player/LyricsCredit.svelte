@@ -4,7 +4,7 @@
 
   let { lyrics }: { lyrics: Lyrics } = $props()
 
-  const ORIGIN = { player: "the player's own", lookup: 'found by Wisp', manual: 'set by hand' }
+  const ORIGIN = { player: "the player's own", lookup: 'found by lirik', manual: 'set by hand' }
   const WHEN = { player: 'Sent', lookup: 'Looked up', manual: 'Set' }
 
   let open = $state(false)
@@ -12,7 +12,8 @@
 
   const from = $derived([lyrics.source, lyrics.origin && ORIGIN[lyrics.origin]].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) || 'Unknown')
   const label = $derived(lyrics.source || (lyrics.origin === 'manual' ? 'Set by hand' : 'Lyrics'))
-  const timing = $derived(lyrics.instrumental ? 'Instrumental' : lyrics.synced ? `Synced, ${lyrics.lines.length} lines` : `Plain text, ${lyrics.lines.length} lines, not synced`)
+  const timed = $derived(lyrics.lines.filter((l) => l.words).length)
+  const timing = $derived(lyrics.instrumental ? 'Instrumental' : lyrics.synced ? `Synced, ${lyrics.lines.length} lines${timed ? `, ${timed} of them word by word` : ''}` : `Plain text, ${lyrics.lines.length} lines, not synced`)
   const when = $derived(lyrics.at ? new Date(lyrics.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '')
   const host = $derived.by(() => {
     try {
@@ -51,6 +52,10 @@
         {/if}
         <dt>Timing</dt>
         <dd>{timing}</dd>
+        {#if lyrics.wordsBy}
+          <dt>Words timed by</dt>
+          <dd>{lyrics.wordsBy}</dd>
+        {/if}
         {#if lyrics.note}
           <dt>Note</dt>
           <dd class="note">{lyrics.note}</dd>

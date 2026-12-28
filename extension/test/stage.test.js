@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { stageView } from '../stage-view.js'
 import '../stage-lines.js'
 
-const { lineAt } = globalThis.lirikLines
+const { lineStarts, sungAt } = globalThis.lirikLines
 
 const tab = { videoId: 'v1', site: 'web', ad: false, can: ['seek'] }
 const found = { song: { title: 'Song', artists: ['Band'], album: 'LP', via: 'YouTube Music', art: '' } }
@@ -69,12 +69,33 @@ test('looking again keeps what was found on show', () => {
   assert.equal(v.finding, true)
 })
 
-test('the line at a position', () => {
-  const lines = [{ at: 1000 }, { at: 3000 }, { at: 3000 }, { at: 9000 }]
-  assert.equal(lineAt(lines, 0), -1)
-  assert.equal(lineAt(lines, 1000), 0)
-  assert.equal(lineAt(lines, 3500), 2)
-  assert.equal(lineAt(lines, 99999), 3)
+test('the line at a position, a moment before it is sung', () => {
+  const lines = [{ at: 1000, text: 'a' }, { at: 3000, text: 'b' }, { at: 3000, text: 'c' }, { at: 9000, text: 'd' }]
+  const at = ms => sungAt(lines, lineStarts(lines), ms).i
+  assert.deepEqual([0, 750, 2749, 3500, 99999].map(at), [-1, 0, 0, 2, 3])
+})
+
+test('words fill as they are sung, and the last one holds its line', () => {
+  const lines = [
+    { at: 1000, text: 'one two', words: [{ at: 1000, end: 1500, text: 'one ' }, { at: 2000, end: 2900, text: 'two' }] },
+    { at: 3000, text: 'next' },
+  ]
+  const starts = lineStarts(lines)
+  assert.deepEqual(starts, [750, 2900])
+  assert.deepEqual(sungAt(lines, starts, 1190).words, [0.5, 0])
+  assert.deepEqual(sungAt(lines, starts, 1700).words, [1, 0])
+  assert.equal(sungAt(lines, starts, 2850).i, 0)
+  assert.equal(sungAt(lines, starts, 2950).words, undefined)
+})
+
+test("lirik's word times of the extension's own lyrics carry over, moved by the offset", () => {
+  const words = [{ at: 1000, end: 1400, text: 'ours' }]
+  const echo = { trackId: 'v1', lyrics: { synced: true, origin: 'player', lines: [{ at: 1000, text: 'ours', words }] } }
+  const v = stageView({ s: tab, r: found, local: { ...ours, lines: [{ at: 1500, text: 'ours' }] }, echo })
+  assert.deepEqual(v.lyrics.lines[0].words, [{ at: 1500, end: 1900, text: 'ours' }])
+  assert.equal(v.lyrics.extras, undefined)
+  const given = stageView({ s: tab, r: found, local: ours, offsetMs: 500, echo: { trackId: 'v1', lyrics: { ...echo.lyrics, origin: 'manual' } } })
+  assert.equal(given.lyrics.lines[0].words[0].at, 1500)
 })
 
 test("lirik's extras of the extension's own lyrics carry over to them by their words", () => {

@@ -5,7 +5,9 @@
   import { fmtTime, positionOf } from '../player.svelte'
   import { toast, toastError } from '../ui.svelte'
 
-  let { s, send }: { s: Playing; send: FlagLyrics } = $props()
+  // quick flags in one tap, with nothing to fill in; tapped again it
+  // clears the flag.
+  let { s, send, quick = false }: { s: Playing; send: FlagLyrics; quick?: boolean } = $props()
 
   const PROBLEMS: { id: LyricsProblem; label: string }[] = [
     { id: 'missing', label: 'Missing' },
@@ -24,6 +26,18 @@
   let busy = $state(false)
 
   const flag = $derived(s.lyricsFlag)
+
+  async function tap() {
+    if (busy) return
+    busy = true
+    try {
+      await send(s.key, flag ? null : { title: s.track.title, problem: s.lyrics ? 'other' : 'missing' })
+    } catch (err) {
+      toastError(err, "Couldn't flag the lyrics")
+    } finally {
+      busy = false
+    }
+  }
 
   function toggle() {
     open = !open
@@ -67,10 +81,11 @@
   <button
     class="ctl"
     class:on={!!flag}
-    aria-expanded={open}
+    aria-expanded={quick ? undefined : open}
+    aria-pressed={quick ? !!flag : undefined}
     aria-label={flag ? `Lyrics flagged: ${LABEL[flag.problem]}` : 'Flag the lyrics'}
     title={flag ? `Flagged: ${LABEL[flag.problem]}` : 'Lyrics missing or wrong? Flag them'}
-    onclick={toggle}
+    onclick={quick ? tap : toggle}
   >
     <Icon name="flag" size={18} />
   </button>

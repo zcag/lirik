@@ -24,6 +24,8 @@ export type Repeat = 'off' | 'all' | 'one'
 export interface LyricLine {
   at: number
   text: string
+  // the text cut into words, when their times are known
+  words?: { at: number; end: number; text: string }[]
   lang?: string
   translation?: string
   ipa?: string
@@ -64,6 +66,7 @@ export interface Lyrics {
   match?: string
   note?: string
   at?: string
+  wordsBy?: string
   extras?: LyricsExtras
 }
 

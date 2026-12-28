@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "lirik: YouTube now playing",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "Shows what plays on YouTube and YouTube Music in lirik's Now playing, and lirik's lyrics for it beside and over the video.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "scripting", "declarativeNetRequestWithHostAccess"],

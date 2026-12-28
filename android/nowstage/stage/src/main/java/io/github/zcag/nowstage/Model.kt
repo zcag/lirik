@@ -23,8 +23,19 @@ fun Track.timing(): String = listOfNotNull(label?.takeIf { it !in line() }, star
 
 fun soonText(ms: Long): String = (ms / 60_000).let { if (it < 1) "under a minute" else "in $it min" }
 
-/** One line; [sub] is a smaller line shown under it while it is sung (a translation, how to say it). */
-data class LyricLine(val atMs: Long?, val text: String, val speaker: String? = null, val sub: String? = null)
+/** One word of a line, with the spaces after it, and when it is sung. */
+data class LyricWord(val atMs: Long, val endMs: Long, val text: String) {
+    /** How much of it is sung at [ms], 0 to 1; a touch early, as the eye wants it. */
+    fun sung(ms: Long) = ((ms + LEAD_MS - atMs).toFloat() / (endMs - atMs).coerceAtLeast(80)).coerceIn(0f, 1f)
+
+    private companion object { const val LEAD_MS = 60 }
+}
+
+/**
+ * One line; [sub] is a smaller line shown under it while it is sung (a translation, how to say it). [words], when their
+ * times are known, are [text] cut up (put together they are [text]): the line then lights word by word.
+ */
+data class LyricLine(val atMs: Long?, val text: String, val speaker: String? = null, val sub: String? = null, val words: List<LyricWord> = emptyList())
 
 data class Lyrics(val lines: List<LyricLine>, val timed: Boolean, val source: String? = null, val transcript: Boolean = false) {
     fun index(ms: Long): Int = if (!timed) -1 else lines.indexOfLast { it.atMs != null && it.atMs <= ms }
@@ -36,7 +47,8 @@ data class Lyrics(val lines: List<LyricLine>, val timed: Boolean, val source: St
 
 /**
  * What the stage shows. Position is [positionMs] at [at] (elapsedRealtime) and runs on while [playing], so the
- * renderer can animate between updates without the host pushing every frame.
+ * renderer can animate between updates without the host pushing every frame. [flagged] says whether the listener
+ * flagged this item's lyrics as wrong or missing; null offers no flag button.
  */
 data class NowState(
     val track: Track? = null,
@@ -47,11 +59,12 @@ data class NowState(
     val at: Long = SystemClock.elapsedRealtime(),
     val accent: Int? = null,
     val showLyrics: Boolean = true,
+    val flagged: Boolean? = null,
 ) {
     fun position(now: Long = SystemClock.elapsedRealtime()) = if (playing) positionMs + (now - at) else positionMs
 }
 
-enum class Command { PLAY_PAUSE, NEXT, PREVIOUS, TOGGLE_LYRICS }
+enum class Command { PLAY_PAUSE, NEXT, PREVIOUS, TOGGLE_LYRICS, TOGGLE_FLAG }
 
 /** How the stage lays out: the lyrics over the whole area under a slim song header, or the song and lyrics side by side. */
 enum class StageMode {

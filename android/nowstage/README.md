@@ -5,8 +5,10 @@ on any Canvas. One renderer, two hosts:
 
 - **Android Auto** (`StageScreen`): a Car App Library screen that draws the stage straight onto the head unit's
   surface, so it is full-screen, animated and styled by us, not one of Google's fixed templates. Play/pause, previous,
-  next and one host action sit in the action strip. By default the screen is a `NavigationTemplate` (the stage gets the
-  whole app area); with `fullWidth = false` it is a `MapWithContentTemplate` with the host's panel beside it. Tapping the art plays/pauses, tapping the lyrics switches the mode.
+  next and one more button sit in the action strip: a lyrics flag when the source takes one (`NowState.flagged`), else
+  a host action. By default the screen is a `NavigationTemplate` (the stage gets the whole app area); with
+  `fullWidth = false` it is a `MapWithContentTemplate` with the host's panel beside it. Tapping the art plays/pauses,
+  tapping the lyrics switches the mode.
 - **Phone** (`StageView`): the same stage as a View.
 
 The host app implements `NowSource`: its current `NowState` (track, lyrics with line times, up next, playing, position
@@ -44,12 +46,12 @@ phone sizes into `stage/build/previews` (Robolectric's native graphics).
 
 The stage lays itself out in the visible area the host reports: side by side (art and song left, lyrics right) when
 the area is wider than 1.25:1, otherwise stacked (art and song on top, lyrics below). Text never goes below 11 to 24 dp
-by role, whatever the area. Timed lyrics scroll to the current line with the line lit and its neighbours fading;
-untimed lyrics scroll by how far into the track it is, unlit; without lyrics the stage shows the item's label and what
+by role, whatever the area. Timed lyrics scroll to the current line with the line lit and its neighbours fading; a
+line whose words are timed (`LyricLine.words`) lights word by word; untimed lyrics scroll by how far into the track it is, unlit; without lyrics the stage shows the item's label and what
 comes next. The background is the art blurred, with two slow-moving accent glows (the accent comes from the art's
 palette unless the host gives one).
 
-Frames: the car screen redraws about 60 times a second while a scroll or fade is in flight, otherwise about 11 times a
-second (enough for the progress bar and the glow). It keeps its own timer rather than the phone's vsync (Choreographer):
+Frames: the car screen redraws about 60 times a second while a scroll or fade is in flight or timed words are sung,
+otherwise about 11 times a second (enough for the progress bar and the glow). It keeps its own timer rather than the phone's vsync (Choreographer):
 once the app's own activity has been open and gone to the background, the phone stops sending it vsync, and the car
 screen froze until the app came back to the front.

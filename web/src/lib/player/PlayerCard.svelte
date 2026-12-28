@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import type { FlagLyrics } from '../api'
   import type { ArtColors } from '../artcolor'
   import Icon from '../common/Icon.svelte'
   import { artists, canDo, current, deviceIcon, lyricsFit, player, positionOf, ticking } from '../player.svelte'
@@ -7,6 +8,7 @@
   import Bars from './Bars.svelte'
   import Deck from './Deck.svelte'
   import Lyrics from './Lyrics.svelte'
+  import LyricsFlag from './LyricsFlag.svelte'
   import Scrub from './Scrub.svelte'
   import Transport from './Transport.svelte'
 
@@ -15,8 +17,9 @@
   // cover and title lead (the full player); surface is what it is painted
   // on: its cover dark or light, or nothing (the page around it shows).
   // large is the full player's deck with the lyrics under it, for a tall
-  // column.
-  let { open, surface = 'dark', size = 'compact' }: { open: string; surface?: 'dark' | 'light' | 'none'; size?: 'compact' | 'large' } = $props()
+  // column. flag is how to flag the lyrics, absent where that is not
+  // allowed: in one tap, since a card has no room for the form.
+  let { open, flag, surface = 'dark', size = 'compact' }: { open: string; flag?: FlagLyrics; surface?: 'dark' | 'light' | 'none'; size?: 'compact' | 'large' } = $props()
 
   const s = $derived(current())
   let colors = $state<ArtColors>()
@@ -38,10 +41,14 @@
   }
 </script>
 
+{#snippet flagIt()}
+  {#if s && flag && !['ad', 'talk'].includes(s.track.kind ?? '')}<LyricsFlag {s} send={flag} quick />{/if}
+{/snippet}
+
 <article class="card media on-{surface} {size}" class:paused={s && !s.playing} style={paint} aria-label="Now playing">
   {#if surface !== 'none'}<Backdrop art={s?.art} bind:colors />{/if}
   {#if s && size === 'large'}
-    <Deck {s} {pos} {open} />
+    <Deck {s} {pos} {open} tail={flagIt} />
     {#if lyricsFit(s)}
       <section class="words" aria-label="Lyrics"><Lyrics {s} /></section>
     {/if}
@@ -66,6 +73,7 @@
           </p>
         {/if}
       </div>
+      <div class="tail">{@render flagIt()}</div>
     </header>
 
     <section class="words" aria-label="Lyrics"><Lyrics {s} compact /></section>
@@ -211,6 +219,11 @@
     button.device:hover {
       color: var(--on-media);
     }
+  }
+  .tail {
+    flex: none;
+    align-self: start;
+    margin: -6px -8px 0 auto;
   }
   .more {
     flex: none;
