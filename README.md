@@ -182,8 +182,11 @@ from and opens the record.
 else and follow the song to every player that plays the same recording. The **Your lyrics** page lists them to search,
 read with their times, and drop.
 
-When the words of a line are timed too, it lights word by word, on every screen: from enhanced LRC, or given later through
-the [API](docs/API.md#word-times), which leaves the lyrics as they are.
+**Word by word.** When the words of a line are timed too, they light up as they are sung, on every screen. The times come with
+enhanced LRC, from [`fix-lyrics`](fix-lyrics#word-by-word), which works them out from the recording, or through the
+[API](docs/API.md#word-times).
+
+<img src="docs/img/words.webp" alt="The player with Scarborough Fair playing: each word of the current line lights up as it is sung, then the next line moves up.">
 
 ## Translation, reading and notes
 

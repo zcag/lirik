@@ -89,6 +89,8 @@ sung at all in this version. The agent has to fix or explain each one, then repo
 
 ## Word by word
 
+<img src="../docs/img/words.webp" alt="The player with Scarborough Fair playing: each word of the current line lights up as it is sung, then the next line moves up.">
+
 Once a song's lines are right, one more command lights it up word by word, on every screen:
 
 ```sh
