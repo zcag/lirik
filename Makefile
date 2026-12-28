@@ -10,6 +10,7 @@ check:
 	test -z "$$(gofmt -l .)"
 	go vet ./...
 	go test ./...
+	python3 -m unittest discover -q fix-lyrics/tests
 	cd web && npm run check
 
 test:

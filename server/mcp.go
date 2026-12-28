@@ -72,7 +72,8 @@ func (s *Server) mcpServer() *mcp.Server {
 	m := mcp.NewServer(&mcp.Implementation{Name: "lirik", Version: "1.0.0"}, &mcp.ServerOptions{
 		Instructions: "lirik knows what plays on the user's players, with its lyrics, and keeps a list of songs whose lyrics are missing or wrong. " +
 			"To fix one: find the real words, time them to the recording, and give them with set_lyrics (LRC or plain lines); that closes its entries. " +
-			"Never invent words: give only lyrics from a real source.",
+			"Never invent words: give only lyrics from a real source. " +
+			"The method, and a tool that times lines to a recording: https://github.com/zcag/lirik/tree/main/fix-lyrics",
 		KeepAlive:                 mcpPing,
 		KeepAliveFailureThreshold: 3,
 	})

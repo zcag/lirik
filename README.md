@@ -216,9 +216,18 @@ A small local model translates passably but is often wrong on how to say a line;
 Flag a song from the player, the public page or the YouTube panel: no lyrics, wrong words, out of sync, with a note and the
 moment. In the car, on the phone's stage, on an embed card and with `lirik flag` it is one tap, with nothing to fill in. A song that played a minute with none joins the list by itself.
 
-lirik does not guess at fixes. Giving a song lyrics closes its entries, and anything can do that: you by hand, a script over
-the [API](docs/API.md#lyrics), or an AI agent over MCP that finds the real words, times them to the recording and sets
-them. Connect one, for example Claude Code:
+lirik does not guess at fixes. An agent can make them: [`fix-lyrics/`](fix-lyrics) is a folder with all it needs, the brief, the
+method and a tool that listens to the recording on your own machine. Point yours at it:
+
+```console
+$ cd fix-lyrics
+$ claude "read AGENTS.md and work through the lyrics list"
+```
+
+It finds the real words, times every line to the recording you played, checks each against where it is sung, and gives them
+to lirik, which closes the entry. [How it works](fix-lyrics/README.md).
+
+Anything else can give lyrics too: you by hand, a script over the [API](docs/API.md#lyrics), or any agent over MCP:
 
 ```sh
 claude mcp add --transport http lirik https://lirik.example.com/mcp --header "Authorization: Bearer $LIRIK_TOKEN"

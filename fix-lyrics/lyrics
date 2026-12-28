@@ -1,0 +1,744 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# ///
+"""lyrics: find, time, check and set the lyrics of songs in lirik.
+
+The list
+  list [--all] [--json]       songs whose lyrics are missing or wrong, newest first
+  resolve ID WHY              close an entry when there is nothing to give (instrumental, no lyrics exist)
+  now                         what plays now: session key, title, artists, lengths, link, state of its lyrics
+
+The words
+  search QUERY                LRCLIB's records for QUERY: id, title, artist, length, synced or plain
+  get ID [--plain]            one LRCLIB record as LRC, or as plain lines
+  show TARGET [--info]        the lyrics lirik shows for a song, as LRC (their source on stderr)
+
+The recording
+  find --entry ID | QUERY     YouTube's videos of a song: link, length, channel, title; with --entry, nearest length first
+  info URL                    a video's real title, channel, length and description
+  audio SRC OUT.wav           the sound of a link (anything yt-dlp reads) or a local file, as 16 kHz mono wav
+  hear WAV [START DUR]        what Whisper hears, word by word with times: the whole recording, or one window
+  voice WAV                   where a voice sings (Demucs' vocal stem), for lines Whisper cannot hear
+
+The timing
+  align WAV LYRICS            LYRICS (plain lines or LRC) with each line timed to where its words are heard, as LRC
+  check WAV LRC [--full]      each line's stamp against where its words are heard. SLIP: more than 0.7 s apart.
+                              LOW: under 40% of its words heard
+
+Giving them
+  set TARGET LRC --source NAME --url URL [--note TEXT]
+  clear TARGET                drop lyrics given before
+
+  doctor                      what is set up and what is missing
+
+TARGET is --entry ID (an entry of the list), or --title T --artist A --duration MS [--audio MS], or --session KEY
+--title T (refused when that session has moved on to another song).
+hear, align and check take --lang CODE (two for a song in two languages: en,tr). align and check otherwise tell it from
+the lyrics, hear leaves it to Whisper.
+
+LIRIK_URL and LIRIK_TOKEN, or url= and token= lines in ~/.config/lirik/client, say where lirik is. Whisper runs on this
+machine (WHISPER_MODEL, large-v3-turbo by default); WHISPER_URL uses an OpenAI-compatible server instead, with
+WHISPER_KEY when it wants one.
+
+What Whisper hears only ever finds times. The words given to lirik come from a real source.
+"""
+import array, contextlib, difflib, fcntl, hashlib, json, math, os, platform, re, shutil, subprocess, sys, tempfile, time, unicodedata, urllib.error, urllib.parse, urllib.request
+from functools import lru_cache
+from pathlib import Path
+
+LRCLIB = 'https://lrclib.net/api'
+UA = 'lirik fix-lyrics (https://github.com/zcag/lirik)'
+CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'lirik-fix-lyrics'
+CLIENT = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'lirik/client'
+MODEL = os.environ.get('WHISPER_MODEL', 'large-v3-turbo')
+SERVER = os.environ.get('WHISPER_URL', '').rstrip('/')
+
+SLIP_S, LOW_SHARE = 0.7, 0.4
+
+
+# lirik and LRCLIB
+
+def client():
+    kept = {}
+    if CLIENT.exists():
+        kept = dict(l.strip().split('=', 1) for l in CLIENT.read_text().splitlines() if '=' in l and not l.startswith('#'))
+    url, token = os.environ.get('LIRIK_URL') or kept.get('url'), os.environ.get('LIRIK_TOKEN') or kept.get('token')
+    if not url:
+        sys.exit(f'where is lirik? Set LIRIK_URL and LIRIK_TOKEN, or put url= and token= in {CLIENT}')
+    return url.rstrip('/'), token
+
+
+def http(url, data=None, method=None, token=None):
+    h = {'User-Agent': UA}
+    if token:
+        h['Authorization'] = 'Bearer ' + token
+    if data is not None:
+        data, h['Content-Type'] = json.dumps(data).encode(), 'application/json'
+    with urllib.request.urlopen(urllib.request.Request(url, data, h, method=method), timeout=60) as r:
+        body = r.read()
+    return json.loads(body) if body else None
+
+
+def lirik(path, data=None, method=None):
+    url, token = client()
+    try:
+        return http(url + '/api/v1' + path, data, method, token)
+    except urllib.error.HTTPError as e:
+        sys.exit(f'lirik refused ({e.code}): {e.read().decode(errors="replace").strip()}')
+    except urllib.error.URLError as e:
+        sys.exit(f'lirik does not answer at {url}: {e.reason}')
+
+
+def lrclib(path):
+    try:
+        return http(LRCLIB + path)
+    except urllib.error.HTTPError as e:
+        sys.exit(f'LRCLIB: {e.code} {e.reason}')
+    except (urllib.error.URLError, TimeoutError) as e:
+        sys.exit(f'LRCLIB does not answer: {e}')
+
+
+def clock(ms):
+    return f'{ms // 60000}:{ms // 1000 % 60:02d}'
+
+
+def flags(every=False):
+    return lirik('/lyrics/list' + ('?all=true' if every else ''))['flags'] or []
+
+
+def cmd_list(o):
+    entries = flags(o.all)
+    if o.json:
+        return print(json.dumps(entries, indent=1, ensure_ascii=False))
+    for f in entries:
+        print(f"{f['id']}\t{f['problem']}\t{f['title']}\t{f.get('artist') or '-'}\t{clock(f.get('durationMs') or 0)}\t{f.get('link') or '-'}")
+        if f.get('atMs') is not None or f.get('note'):
+            print('\t' + ' '.join(x for x in (f"at {clock(f['atMs'])}" if f.get('atMs') is not None else '', f.get('note') or '') if x))
+        if f.get('resolvedAt'):
+            print(f"\tclosed: {f.get('resolution')}")
+    if not entries:
+        print('nothing on the list', file=sys.stderr)
+
+
+def cmd_resolve(o, i, *why):
+    lirik(f'/lyrics/list/{int(i)}/resolve', {'resolution': ' '.join(why)}, 'POST')
+    print(f'closed {i}')
+
+
+def cmd_now(o):
+    out = []
+    for s in lirik('/player')['sessions']:
+        t, l = s['track'], s.get('lyrics') or {}
+        out.append({'session': s['key'], 'playing': s.get('playing'), **{k: t.get(k) for k in ('title', 'artists', 'album', 'durationMs', 'audioMs', 'link')},
+                    'lyricsState': s.get('lyricsState'), **{k: l.get(k) for k in ('synced', 'source', 'url')}})
+    print(json.dumps(out, indent=1, ensure_ascii=False))
+
+
+def cmd_search(o, *q):
+    hits = lrclib('/search?' + urllib.parse.urlencode({'q': ' '.join(q)}))
+    if not hits:
+        print('no records (the search is literal: try the title alone)', file=sys.stderr)
+    for r in hits[:20]:
+        kind = 'synced' if r['syncedLyrics'] else 'plain' if r['plainLyrics'] else 'instrumental' if r['instrumental'] else 'empty'
+        print(f"{r['id']}\t{r['trackName']}\t{r['artistName']}\t{clock(int((r['duration'] or 0) * 1000))}\t{kind}\t{r.get('albumName') or ''}")
+
+
+def cmd_get(o, i):
+    r = lrclib(f'/get/{int(i)}')
+    print((r['plainLyrics'] if o.plain or not r['syncedLyrics'] else r['syncedLyrics']) or '')
+
+
+def target(o):
+    if o.entry:
+        f = next((f for f in flags(True) if f['id'] == int(o.entry)), None) or sys.exit(f'no entry {o.entry} on the list')
+        return {k: f[k] for k in ('title', 'artist', 'durationMs', 'audioMs') if f.get(k)}
+    if o.session:
+        if not o.title:
+            sys.exit('--session needs --title: the song you mean, in case the session has moved on')
+        return {'session': o.session, 'title': o.title}
+    if not (o.title and o.duration):
+        sys.exit('which song? --entry ID, or --title, --artist and --duration, or --session and --title')
+    return {'title': o.title, 'durationMs': int(o.duration), **({'artist': o.artist} if o.artist else {}), **({'audioMs': int(o.audio)} if o.audio else {})}
+
+
+def cmd_show(o):
+    t = target(o)
+    if 'session' in t:
+        l = next((s.get('lyrics') for s in lirik('/player')['sessions'] if s['key'] == t['session']), None)
+    else:
+        l = lirik('/lyrics?' + urllib.parse.urlencode(t)).get('lyrics')
+    if not l:
+        sys.exit('no lyrics')
+    about = ' | '.join(f'{k} {l[k]}' for k in ('origin', 'source', 'url', 'note') if l.get(k))
+    if o.info:
+        return print(f"{len(l['lines'])} lines, {'synced' if l.get('synced') else 'plain'} | {about}")
+    print(lrc([(x.get('at', 0) / 1000, x['text']) for x in l['lines']]) if l.get('synced') else '\n'.join(x['text'] for x in l['lines']))
+    print(about, file=sys.stderr)
+
+
+def cmd_set(o, path):
+    if not o.source:
+        sys.exit('--source: where the words came from (and --url, the page)')
+    text = Path(path).read_text()
+    if not any(w for _, w in lines_of(text)):
+        sys.exit(f'{path} has no lyrics in it')
+    r = lirik('/lyrics', {**target(o), 'text': text, 'source': o.source, **{k: v for k in ('url', 'note') if (v := getattr(o, k))}}, 'PUT')['lyrics']
+    print(f"set: {len(r['lines'])} lines, {'synced' if r['synced'] else 'plain'}, source {r.get('source')}")
+
+
+def cmd_clear(o):
+    lirik('/lyrics', target(o), 'DELETE')
+    print('cleared')
+
+
+# The recording
+
+def run(*cmd, **kw):
+    r = subprocess.run([str(c) for c in cmd], capture_output=True, **kw)
+    if r.returncode:
+        sys.exit(f"{cmd[0]}: {(r.stderr.decode(errors='replace').strip().splitlines() or ['failed'])[-1]}")
+    return r.stdout
+
+
+def yt_dlp(*args):
+    cmd = [*(['yt-dlp'] if shutil.which('yt-dlp') else ['uvx', 'yt-dlp']), '--no-warnings', '--no-playlist', *args]
+    for wait in (45, 0):
+        r = subprocess.run(cmd, capture_output=True)
+        if not r.returncode:
+            return r.stdout
+        why = (r.stderr.decode(errors='replace').strip().splitlines() or ['no output'])[-1]
+        if 'not a bot' in why or '429' in why:
+            sys.exit(f'{why}\nthe site refuses for now: stop fetching, try again in an hour')
+        if '403' not in why or not wait:
+            sys.exit(why)
+        print(f'refused once (403), again in {wait} s', file=sys.stderr)
+        time.sleep(wait)
+
+
+def cmd_find(o, *q):
+    want = target(o) if o.entry else {}
+    q = ' '.join(q) or f"{want.get('artist', '')} {want.get('title', '')}".strip() or sys.exit('find what? --entry ID, or words to search for')
+    hits = [json.loads(l) for l in yt_dlp('--flat-playlist', '-j', f'ytsearch15:{q}').splitlines()]
+    lengths = [want[k] / 1000 for k in ('durationMs', 'audioMs') if want.get(k)]
+    far = lambda h: min((abs((h.get('duration') or 0) - x) for x in lengths), default=0)
+    for h in sorted(hits, key=far):
+        print(f"https://www.youtube.com/watch?v={h['id']}\t{clock(int((h.get('duration') or 0) * 1000))}{f' ({far(h):.0f} s off)' if lengths else ''}\t{h.get('channel') or '-'}\t{h['title']}")
+
+
+def cmd_info(o, url):
+    v = json.loads(yt_dlp('-J', url))
+    print(f"title: {v.get('title')}\nchannel: {v.get('channel') or v.get('uploader')}\nlength: {clock(int((v.get('duration') or 0) * 1000))} ({int((v.get('duration') or 0) * 1000)} ms)")
+    for k in ('track', 'artist', 'album', 'release_year'):
+        if v.get(k):
+            print(f'{k}: {v[k]}')
+    print(f"\n{v.get('description') or ''}")
+
+
+def to_wav(src, out):
+    run('ffmpeg', '-loglevel', 'error', '-y', '-i', src, '-ac', '1', '-ar', '16000', out)
+
+
+def cmd_audio(o, src, out):
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    if Path(src).exists():
+        to_wav(src, out)
+    else:
+        with tempfile.TemporaryDirectory() as d:
+            yt_dlp('-q', '-f', 'bestaudio/best', '-o', f'{d}/a', src)
+            to_wav(f'{d}/a', out)
+    print(f'{out}: {duration(out):.1f} s')
+
+
+def duration(wav):
+    return float(run('ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', wav))
+
+
+@contextlib.contextmanager
+def heavy():
+    """One model at a time, however many songs are being done, on half the machine (OMP_NUM_THREADS says otherwise)."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault('OMP_NUM_THREADS', str(max(1, (os.cpu_count() or 2) // 2)))
+    with open(CACHE / 'lock', 'w') as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print('waiting for another song to finish', file=sys.stderr)
+            fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def cached(wav, *what):
+    CACHE.mkdir(parents=True, exist_ok=True)
+    p = Path(wav).resolve()
+    return CACHE / hashlib.sha1('|'.join(map(str, (p, p.stat().st_mtime_ns, *what))).encode()).hexdigest()
+
+
+# What Whisper hears
+
+LOCAL = '''
+import json, subprocess, sys
+import numpy as np
+name = sys.argv[2]
+if MLX:
+    import mlx_whisper
+    repo = name if '/' in name else 'mlx-community/whisper-' + name
+    def hear(cut, lang):
+        got = mlx_whisper.transcribe(cut, path_or_hf_repo=repo, language=lang, word_timestamps=True, condition_on_previous_text=False)
+        return [(w['word'], w['start'], w['end']) for s in got['segments'] for w in s.get('words', [])]
+else:
+    from faster_whisper import WhisperModel
+    model = WhisperModel(name, device='auto', compute_type='auto')
+    def hear(cut, lang):
+        return [(w.word, w.start, w.end) for s in model.transcribe(cut, language=lang, word_timestamps=True, condition_on_previous_text=False)[0] for w in s.words or []]
+raw = subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', sys.argv[1], '-f', 'f32le', '-ac', '1', '-ar', '16000', '-'], capture_output=True, check=True).stdout
+pcm = np.frombuffer(raw, np.float32)
+for job in json.load(sys.stdin):
+    a = job['start'] or 0
+    cut = pcm[int(a * 16000):int((a + job['dur']) * 16000) if job['dur'] else None]
+    words = hear(cut, job['lang']) if len(cut) > 1600 else []
+    print(json.dumps([{'word': w.strip(), 'start': round(float(x), 2), 'end': round(float(y), 2)} for w, x, y in words]), flush=True)
+'''
+MLX = platform.system() == 'Darwin' and platform.machine() == 'arm64'
+
+
+def whisper(wav, jobs):
+    """The words heard in each (start, dur, lang) window of wav, their times counted from the window's start."""
+    files = [cached(wav, SERVER or 'local', MODEL, *j) for j in jobs]
+    todo = [k for k, f in enumerate(files) if not f.exists()]
+    if todo and SERVER:
+        for n, k in enumerate(todo):
+            print(f'\rlistening {n + 1}/{len(todo)}', end='', file=sys.stderr, flush=True)
+            files[k].write_text(json.dumps(from_server(wav, *jobs[k])))
+        print(file=sys.stderr)
+    elif todo:
+        with heavy():
+            locally(wav, [jobs[k] for k in todo], [files[k] for k in todo])
+    return [json.loads(f.read_text()) for f in files]
+
+
+def locally(wav, jobs, files):
+    p = subprocess.Popen(['uv', 'run', '-q', '--no-project', '--python', '3.12', '--with', 'mlx-whisper' if MLX else 'faster-whisper>=1.1,<2',
+                          'python', '-c', f'MLX = {MLX}\n{LOCAL}', str(wav), MODEL], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    p.stdin.write(json.dumps([dict(zip(('start', 'dur', 'lang'), j)) for j in jobs]))
+    p.stdin.close()
+    for n, f in enumerate(files):
+        print(f'\rlistening {n + 1}/{len(files)}', end='', file=sys.stderr, flush=True)
+        line = p.stdout.readline()
+        if not line:
+            sys.exit('\nWhisper stopped: see the error above')
+        f.write_text(line)
+    p.wait()
+    print(file=sys.stderr)
+
+
+def from_server(wav, start, dur, lang):
+    with tempfile.TemporaryDirectory() as d:
+        if start is not None:
+            run('ffmpeg', '-loglevel', 'error', '-y', '-ss', start, '-t', dur, '-i', wav, f'{d}/cut.wav')
+            wav = f'{d}/cut.wav'
+        key = os.environ.get('WHISPER_KEY')
+        out = run('curl', '-sS', '--fail-with-body', '-m', '900', SERVER + '/audio/transcriptions', *(['-H', f'Authorization: Bearer {key}'] if key else []),
+                  '--form-string', f"model={os.environ.get('WHISPER_MODEL', 'whisper-1')}", '--form-string', 'response_format=verbose_json',
+                  '--form-string', 'timestamp_granularities[]=word', *(['--form-string', f'language={lang}'] if lang else []), '-F', f'file=@{wav}')
+    return json.loads(out).get('words') or []
+
+
+HALLUCINATIONS = ['thanks for watching', 'thank you for watching', 'please subscribe', 'subtitles by the amara org community', 'altyazi m k',
+                  'izlediginiz icin tesekkur ederim', 'sous titrage st 501', 'sous titres realises par la communaute d amara org',
+                  'untertitel der amara org community', 'subtitulos realizados por la comunidad de amara org']
+
+
+def real(words):
+    """Without what Whisper makes up over music: the credits of the subtitles it learned from, and loops."""
+    words = [w for w in words if norm(w['word'])]
+    text, bad = ' '.join(norm(w['word']) for w in words), set()
+    for phrase in HALLUCINATIONS:
+        for m in re.finditer(rf'\b{phrase}\b', text):
+            first = text[:m.start()].count(' ')
+            bad |= set(range(first, first + phrase.count(' ') + 1))
+    return unloop([w for k, w in enumerate(words) if k not in bad])
+
+
+def unloop(words, most=2):
+    n = [norm(w['word']) for w in words]
+    keep, k = [], 0
+    while k < len(words):
+        for size in range(1, 5):
+            reps = 1
+            while n[k + reps * size:k + (reps + 1) * size] == n[k:k + size]:
+                reps += 1
+            if reps > most:
+                keep += words[k:k + most * size]
+                k += reps * size
+                break
+        else:
+            keep.append(words[k])
+            k += 1
+    return keep
+
+
+def heard_words(wav, langs, lyrics=(), slot=30):
+    """Whisper goes silent or loops on different stretches depending on where the audio is cut. So after the whole
+    recording, the stretches where lyrics are missing (all of it without lyrics to go by) are read again in overlapping
+    windows, and each stretch keeps the reading with the most of the lyrics' words in it."""
+    vocab = {skeleton(t) for line in lyrics for t in tokens(line)} - {''}
+    score = (lambda ws: sum(map(len, {skeleton(norm(w['word'])) for w in ws} & vocab))) if vocab else len
+    length = duration(wav)
+    wholes = [real(r) for r in whisper(wav, [(None, None, l) for l in langs])]
+    slots = range(0, int(length) + 1, slot)
+    doubt = unheard(lyrics, max(wholes, key=score), length) if lyrics and len(langs) == 1 else [(0, length)] if length > 2 * slot else []
+    again = [(a, l) for a in slots if any(lo < a + 2 * slot and hi > a for lo, hi in doubt) for l in langs]
+    windows = {}
+    for (a, _), got in zip(again, whisper(wav, [(a, 2 * slot, l) for a, l in again])):
+        windows.setdefault(a, []).append(real([{**w, 'start': w['start'] + a, 'end': w['end'] + a} for w in got]))
+    out, step = [], slot // 3 if len(langs) > 1 else slot
+    for start in slots:
+        readings = wholes + windows.get(start, []) + windows.get(start - slot, [])
+        for a in range(start, start + slot, step):
+            out += max(([w for w in ws if a <= w['start'] < a + step] for ws in readings), key=score)
+    return out
+
+
+def unheard(lyrics, heard, length, enough=0.8):
+    """The stretches between well heard lines that hold lines which were not."""
+    hw, m = match(lyrics, heard)
+    out, since, open_ = [], 0.0, False
+    for l, p in zip(lyrics, m):
+        n = len(tokens(l))
+        if n and len(p) / n >= enough:
+            if open_:
+                out.append((since, hw[p[0][1]]['start']))
+            since, open_ = hw[p[-1][1]]['end'], False
+        elif n:
+            open_ = True
+    return out + [(since, length)] * open_
+
+
+def cmd_hear(o, wav, start=None, dur=None):
+    langs = o.langs or [None]
+    if start is None:
+        words = heard_words(wav, langs)
+    else:
+        a = float(start)
+        words = [{**w, 'start': w['start'] + a, 'end': w['end'] + a} for w in real(whisper(wav, [(a, float(dur or 30), langs[0])])[0])]
+    for w in words:
+        print(f"{w['start']:7.2f} {w['end']:7.2f}  {w['word']}")
+
+
+HOP = 800
+
+
+def levels(wav):
+    pcm = array.array('h', run('ffmpeg', '-loglevel', 'error', '-i', wav, '-f', 's16le', '-ac', '1', '-ar', '16000', '-'))
+    return [math.sqrt(sum(x * x for x in pcm[i:i + HOP]) / HOP) for i in range(0, len(pcm) - HOP, HOP)]
+
+
+def cmd_voice(o, wav, floor_db=-30, gap=0.3, least=0.15):
+    stem = cached(wav, 'voice').with_suffix('.wav')
+    if not stem.exists():
+        print('separating the voice (a few minutes without a GPU)', file=sys.stderr)
+        with heavy(), tempfile.TemporaryDirectory() as d:
+            run('uv', 'run', '-q', '--no-project', '--python', '3.11', '--with', 'demucs', '--with', 'soundfile', '--with', 'torch<2.9', '--with', 'torchaudio<2.9',
+                'demucs', '--two-stems=vocals', '-j', '1', '-o', d, wav)
+            to_wav(next(Path(d).rglob('vocals.wav')), stem)
+    print(f'the voice alone: {stem}', file=sys.stderr)
+    rms = levels(stem)
+    top, spans = max(rms + levels(wav), default=0) or 1, []
+    for k, r in enumerate(rms):
+        if 20 * math.log10(r / top + 1e-9) > floor_db:
+            t = k * HOP / 16000
+            if spans and t - spans[-1][1] <= gap:
+                spans[-1][1] = t + HOP / 16000
+            else:
+                spans.append([t, t + HOP / 16000])
+    spans = [f'{a:7.2f} {b:7.2f}' for a, b in spans if b - a >= least]
+    print('\n'.join(spans) if spans else 'no voice')
+
+
+# Words: how two spellings compare, and what language they are in
+
+CJK = r'\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff'
+
+
+@lru_cache(None)
+def norm(w):
+    w = unicodedata.normalize('NFKD', w.replace('ı', 'i').casefold())
+    return ''.join(c for c in w if c.isalnum())
+
+
+def tokens(line):
+    """A line's words as they are compared: folded, and Chinese and Japanese by character."""
+    return [n for w in re.sub(f'([{CJK}])', r' \1 ', line).split() if (n := norm(w))]
+
+
+@lru_cache(None)
+def skeleton(w):
+    return re.sub(r'(.)\1+', r'\1', w[:1] + re.sub(r'[aeiouy]', '', w[1:]))
+
+
+@lru_cache(None)
+def sim(a, b):
+    if a == b:
+        return 1.0
+    sa, sb = skeleton(a), skeleton(b)
+    sound = difflib.SequenceMatcher(None, sa, sb).ratio() - 0.1 if min(len(sa), len(sb)) >= 2 else 0
+    return max(difflib.SequenceMatcher(None, a, b).ratio(), sound)
+
+
+SCRIPTS = {'ja': r'[\u3040-\u30ff]', 'ko': r'[\uac00-\ud7af]', 'zh': r'[\u4e00-\u9fff]', 'uk': r'[іїєґ]', 'ru': r'[а-яё]', 'el': r'[α-ω]', 'he': r'[א-ת]',
+           'ar': r'[\u0620-\u064a]', 'hi': r'[\u0900-\u097f]', 'th': r'[\u0e00-\u0e7f]'}
+COMMON = {
+    'en': 'the and you i my me she he when is it to no in of we your on that this just dont im its for with be all what so aint',
+    'fr': 'je tu il elle le la les et pas que qui dans pour moi toi est une un des du ne sur mon ma mes cest jai avec nous vous on au',
+    'es': 'yo tu el la los las y no que en para mi es una un de del por con te me se lo como mas si pero esta soy cuando',
+    'pt': 'eu voce nao que um uma meu minha com pra para do da no na te tudo mais quando sem seu sua ta vai ela ele gente e o os',
+    'de': 'ich du er sie es und nicht der die das ein eine in mit zu ist mir dir mich dich wir ihr auf fur war so wenn nur',
+    'it': 'io tu il la e non che di per mi ti un una sono con ma del come se piu lo gli le ho hai questo sei quando',
+    'nl': 'ik jij je hij het de een en niet dat van in op met mijn is voor te maar we ze als zo wat nog',
+    'tr': 'bir ben sen bu ne ve de da mi icin gibi beni seni benim senin var yok o cok daha her ama kadar',
+    'et': 'ma sa ta ja ei on see mu su kui et me nii veel mind sind oma aga siis kus',
+}
+COMMON = {k: set(v.split()) for k, v in COMMON.items()}
+
+
+def langs_of(lines):
+    """The language the lyrics are in, two for a song in two; [None] (Whisper decides) when they do not say."""
+    lines = [l for l in lines if tokens(l)]
+    votes = {}
+    for l in lines:
+        got = next((k for k, r in SCRIPTS.items() if re.search(r, l.lower())), None)
+        if not got:
+            words = set(tokens(l))
+            hits = {k: len(words & v) + 2 * (k == 'tr' and bool(re.search('[ığş]', l.replace('I', 'i').lower()))) + 2 * (k == 'et' and 'õ' in l.lower()) for k, v in COMMON.items()}
+            best = max(hits, key=hits.get)
+            got = best if hits[best] >= 2 and sorted(hits.values())[-2] < hits[best] else None
+        if got:
+            votes[got] = votes.get(got, 0) + 1
+    if 'ja' in votes:
+        votes['ja'] += votes.pop('zh', 0)
+    if 'uk' in votes:
+        votes['uk'] += votes.pop('ru', 0)
+    ranked = sorted((k for k, n in votes.items() if n >= 2 and n >= 0.15 * len(lines)), key=votes.get, reverse=True)
+    return ranked[:2] or [max(votes, key=votes.get) if votes else None]
+
+
+# Lines against what was heard
+
+GAP_LYRIC, GAP_HEARD, WORD_S = -0.4, -0.2, 0.25
+
+
+def lines_of(text):
+    """(stamp in seconds or None, words) per line of LRC or plain text; a line with several stamps is sung at each."""
+    out = []
+    for line in text.lstrip('\ufeff').strip().splitlines():
+        stamps = re.findall(r'\[(\d+):(\d+(?:[.:]\d+)?)\]', line)
+        if not stamps and re.match(r'\s*\[(ar|al|ti|au|by|la|re|ve|length|offset|tool|id):.*\]\s*$', line, re.I):
+            continue
+        words = re.sub(r'<\d+:\d+(?:\.\d+)?>|\[\d+:\d+(?:[.:]\d+)?\]', '', line).strip()
+        out += [(int(m) * 60 + float(s.replace(':', '.')), words) for m, s in stamps] or [(None, words)]
+    if out and all(t is not None for t, _ in out):
+        out.sort(key=lambda r: r[0])
+    return out
+
+
+def lrc(rows):
+    out = []
+    for t, w in rows:
+        cs = round(t * 100)
+        out.append(f'[{cs // 6000:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}]{w}')
+    return '\n'.join(out)
+
+
+def as_heard(heard, vocab):
+    """Heard words cut the way the lyrics are: Chinese and Japanese by character, and two words that spell one lyric
+    word ("every day" for "Everyday") as one."""
+    parts = []
+    for w in heard:
+        ts = tokens(w['word'])
+        step = (w['end'] - w['start']) / max(len(ts), 1)
+        parts += [{'word': w['word'] if len(ts) == 1 else t, 'n': t, 'start': w['start'] + k * step, 'end': w['start'] + (k + 1) * step} for k, t in enumerate(ts)]
+    out = []
+    for w in parts:
+        if out and out[-1]['n'] not in vocab and w['n'] not in vocab and out[-1]['n'] + w['n'] in vocab:
+            out[-1] = {'word': out[-1]['word'] + ' ' + w['word'], 'n': out[-1]['n'] + w['n'], 'start': out[-1]['start'], 'end': w['end']}
+        else:
+            out.append(w)
+    return out
+
+
+def match(lines, heard, near=None):
+    """Lyric words against heard words: one alignment of both sequences (Needleman-Wunsch) on how alike two words look
+    or sound, where skipping a heard word is cheap. With near (each line's stamp) a match costs more the further outside
+    its line it is heard, so of two identical lines the one sung at the stamp wins. Returns the heard words and, per
+    line, its (word in the line, heard word) matches."""
+    lw = [(i, j, n) for i, l in enumerate(lines) for j, n in enumerate(tokens(l))]
+    hw = as_heard(heard, {x[2] for x in lw})
+    n, m = len(lw), len(hw)
+    span = [(t, near[i + 1] if i + 1 < len(near) else math.inf) for i, t in enumerate(near)] if near else None
+
+    def gain(a, b):
+        s = sim(lw[a][2], hw[b]['n'])
+        g = 2 * s - 1 if s >= 0.5 else -1.0
+        if span:
+            lo, hi = span[lw[a][0]]
+            g -= min(0.8, max(0.0, lo - hw[b]['start'] - 1, hw[b]['start'] - hi) * 0.1)
+        return g
+
+    score, came = [0.0] * (m + 1), [bytearray(m + 1) for _ in range(n + 1)]
+    for a in range(1, n + 1):
+        row = [a * GAP_LYRIC] + [0.0] * m
+        for b in range(1, m + 1):
+            row[b], came[a][b] = max((score[b - 1] + gain(a - 1, b - 1), 2), (score[b] + GAP_LYRIC, 1), (row[b - 1] + GAP_HEARD, 0))
+        score = row
+    out = [[] for _ in lines]
+    a, b = n, max(range(m + 1), key=lambda k: score[k])
+    while a > 0 and b > 0:
+        c = came[a][b]
+        if c == 2 and sim(lw[a - 1][2], hw[b - 1]['n']) >= 0.5:
+            out[lw[a - 1][0]].append((lw[a - 1][1], b - 1))
+        a, b = a - (c > 0), b - (c != 1)
+    return hw, [o[::-1] for o in out]
+
+
+def heard_starts(hw, m):
+    """Where each line is heard to start: its first matched word, moved back over the unmatched heard words just
+    before it (a misheard first word), one per lyric word missed; None for a line nothing was heard of."""
+    out, last = [], -1
+    for p in m:
+        if not p:
+            out.append(None)
+            continue
+        j, b = p[0]
+        back = min(j, b - last - 1)
+        t = hw[b - back]['start'] - (j - back) * WORD_S
+        out.append(max(t, hw[last]['end'] if last >= 0 else 0))
+        last = p[-1][1]
+    return out
+
+
+def timed(rows, heard, length):
+    """A stamp for every line. One nothing was heard of keeps its own when it fits between its neighbours; a run of
+    them without stamps is spread evenly over the gap."""
+    hw, m = match([w for _, w in rows], heard)
+    at, i = heard_starts(hw, m), 0
+    while i < len(at):
+        if at[i] is not None:
+            i += 1
+            continue
+        j = next((k for k in range(i, len(at)) if at[k] is not None), len(at))
+        lo, hi = hw[m[i - 1][-1][1]]['end'] if i else 0, at[j] if j < len(at) else length
+        for k in range(i, j):
+            own = rows[k][0]
+            at[k] = own if own is not None and lo <= own < hi else lo + (hi - lo) * (k - i) / (j - i)
+        i = j
+    return [round(t, 2) for t in at], m
+
+
+def judged(rows, heard):
+    """Per line: (stamp, words, off by s or None, share of its words heard, SLIP or LOW or '', what was heard)."""
+    hw, m = match([w for _, w in rows], heard, [t for t, _ in rows])
+    out = []
+    for (t, w), p, h in zip(rows, m, heard_starts(hw, m)):
+        n = len(tokens(w))
+        share, off = len(p) / n if n else 1.0, None if h is None else h - t
+        flag = 'SLIP' if off is not None and abs(off) > SLIP_S else 'LOW' if share < LOW_SHARE else ''
+        out.append((t, w, off, share, flag, ' '.join(hw[b]['word'] for _, b in p)))
+    return out
+
+
+def languages(o, rows):
+    langs = o.langs or langs_of([w for _, w in rows])
+    print(f"language: {', '.join(l or 'left to Whisper' for l in langs)}{'' if o.langs else ' (from the lyrics; --lang to say otherwise)'}", file=sys.stderr)
+    return langs
+
+
+def cmd_align(o, wav, path):
+    rows = [r for r in lines_of(Path(path).read_text()) if tokens(r[1])] or sys.exit(f'{path} has no lyrics in it')
+    words = [w for _, w in rows]
+    at, m = timed(rows, heard_words(wav, languages(o, rows), words), duration(wav))
+    print(lrc(zip(at, words)))
+    if unheard := [w for p, w in zip(m, words) if not p]:
+        print(f'{len(unheard)} of {len(rows)} lines with no word heard, placed between their neighbours:', *unheard, sep='\n  ', file=sys.stderr)
+
+
+def cmd_check(o, wav, path):
+    rows = [(t, w) for t, w in lines_of(Path(path).read_text()) if t is not None and tokens(w)] or sys.exit(f'{path} has no timed lines')
+    found = judged(rows, heard_words(wav, languages(o, rows), [w for _, w in rows]))
+    clip = (lambda s, n: s) if o.full else lambda s, n: ' '.join(s.split()[:n]) + (' …' if len(s.split()) > n else '')
+    for t, w, off, share, flag, heard in found:
+        print(f"{t:7.2f} {'' if off is None else f'{off:+.1f}s':>6} {share:4.0%} {flag:4}  {clip(w, 5)}")
+        if heard and (flag or o.full):
+            print(f"{'heard:':>25}  {clip(heard, 7)}")
+    n = [f[4] for f in found]
+    print(f"\n{len(rows)} lines: {n.count('SLIP')} SLIP (over {SLIP_S} s from where their words are heard), {n.count('LOW')} LOW (under {LOW_SHARE:.0%} of their words heard)")
+
+
+# Setup
+
+def cmd_doctor(o):
+    ok = True
+
+    def say(good, what, fix=''):
+        nonlocal ok
+        ok &= good
+        print(f"{'ok ' if good else 'NO '} {what}" + ('' if good or not fix else f'\n     {fix}'))
+
+    for tool, fix in (('uv', 'https://docs.astral.sh/uv/getting-started/installation/'), ('ffmpeg', 'from your package manager'), ('ffprobe', 'comes with ffmpeg')):
+        say(bool(shutil.which(tool)), tool, fix)
+    say(True, 'yt-dlp' if shutil.which('yt-dlp') else 'yt-dlp (fetched with uvx when needed)')
+    url, token = os.environ.get('LIRIK_URL'), None
+    try:
+        url, token = client()
+        n = len(http(url + '/api/v1/lyrics/list', token=token)['flags'] or [])
+        say(True, f'lirik at {url}, {n} on the list')
+    except SystemExit as e:
+        say(False, 'lirik', str(e))
+    except urllib.error.HTTPError as e:
+        say(False, f'lirik at {url} answers {e.code}', 'make a token on the server with `lirik token fix-lyrics` and set LIRIK_TOKEN')
+    except (OSError, ValueError, KeyError) as e:
+        say(False, f'lirik at {url}: {e}', 'is LIRIK_URL the address you open lirik at?')
+    say(True, f'Whisper: {SERVER}' if SERVER else f'Whisper: {MODEL} on this machine (downloaded the first time)')
+    sys.exit(0 if ok else 1)
+
+
+class Options:
+    WITH = {'entry', 'title', 'artist', 'duration', 'audio', 'session', 'source', 'url', 'note', 'lang'}
+    ALONE = {'all', 'json', 'plain', 'info', 'full'}
+
+    def __init__(self, args):
+        self.args, it = [], iter(args)
+        for k in self.WITH:
+            setattr(self, k, None)
+        for k in self.ALONE:
+            setattr(self, k, False)
+        for a in it:
+            k, eq, v = a[2:].partition('=')
+            if not a.startswith('--'):
+                self.args.append(a)
+            elif k in self.ALONE and not eq:
+                setattr(self, k, True)
+            elif k in self.WITH:
+                setattr(self, k, v if eq else next(it, None) or sys.exit(f'{a} needs a value'))
+            else:
+                sys.exit(f'unknown option {a}')
+        self.langs = self.lang.split(',') if self.lang else None
+
+
+ARGS = {'list': (0, 0), 'resolve': (2, 99), 'now': (0, 0), 'search': (1, 99), 'get': (1, 1), 'show': (0, 0), 'find': (0, 99), 'info': (1, 1), 'audio': (2, 2), 'hear': (1, 3),
+        'voice': (1, 1), 'align': (2, 2), 'check': (2, 2), 'set': (1, 1), 'clear': (0, 0), 'doctor': (0, 0)}
+
+
+def main(argv):
+    if not argv or argv[0] not in ARGS or {'-h', '--help'} & set(argv):
+        print(__doc__)
+        sys.exit(bool(argv) and argv[0] not in ARGS and argv[0] not in ('-h', '--help', 'help'))
+    o = Options(argv[1:])
+    least, most = ARGS[argv[0]]
+    if not least <= len(o.args) <= most:
+        sys.exit(next(l.strip() for l in __doc__.splitlines() if l.startswith(f'  {argv[0]} ')))
+    globals()['cmd_' + argv[0]](o, *o.args)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
