@@ -141,6 +141,10 @@ func (p *Player) Post(ctx context.Context, body []byte) (any, error) {
 	return p.await(ctx, r.Reporter, min(time.Duration(r.Wait*float64(time.Second)), maxWait)), nil
 }
 
+// wispApp shows what a media box plays as a player on the phone: a remote for
+// it, not something the phone plays.
+const wispApp = "io.github.zcag.wisp"
+
 func (p *Player) take(ctx context.Context, body []byte) (report, error) {
 	r, err := parse(body)
 	if err != nil {
@@ -149,6 +153,9 @@ func (p *Player) take(ctx context.Context, body []byte) (report, error) {
 	at := clock()
 	hs := make([]held, 0, len(r.Sessions))
 	for _, s := range r.Sessions {
+		if s.App == wispApp {
+			continue
+		}
 		hs = append(hs, held{session: s.media(at, r.Control != "" || r.Wait > 0), app: s.App, reporter: r.Reporter, control: r.Control, until: at.Add(s.ttl(r.TTL))})
 	}
 	p.mu.Lock()

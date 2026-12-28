@@ -166,3 +166,11 @@ func TestYouTubeAppWaitsForTheSong(t *testing.T) {
 		t.Fatalf("other apps pass through: %+v", ss)
 	}
 }
+
+func TestAnotherDevicesRemoteIsNoPlayer(t *testing.T) {
+	p := newPlayer(t)
+	push(t, p, `{"reporter":"phone","sessions":[{"id":"w","app":"io.github.zcag.wisp","playing":true,"track":{"title":"Some Film"}},{"id":"sp","app":"com.spotify.music","playing":true,"track":{"title":"Song","artists":["Band"]}}]}`)
+	if ss := p.sessions(); len(ss) != 1 || ss[0].Track.Title != "Song" {
+		t.Fatalf("%+v", ss)
+	}
+}
