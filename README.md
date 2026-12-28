@@ -221,7 +221,7 @@ method and a tool that listens to the recording on your own machine. Point yours
 
 ```console
 $ cd fix-lyrics
-$ claude "read AGENTS.md and work through the lyrics list"
+$ claude "work through the lyrics list"
 ```
 
 It finds the real words, times every line to the recording you played, checks each against where it is sung, and gives them

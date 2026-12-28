@@ -13,11 +13,11 @@ listening and the timing on your own machine.
 
 ```console
 $ cd fix-lyrics
-$ claude "read AGENTS.md and work through the lyrics list"
+$ claude "work through the lyrics list"
 ```
 
-Or one song: `"read AGENTS.md and fix the lyrics of what is playing"`. Any agent that can run commands will do; everything it has
-to know is in [AGENTS.md](AGENTS.md).
+Or one song: `claude "fix the lyrics of what is playing"`. Any agent that can run commands will do: tell it to read
+[AGENTS.md](AGENTS.md), which has everything it needs to know.
 
 ## Set up
 
@@ -114,6 +114,8 @@ and Spanish):
 Tell the agent "and time the words too", or run it yourself on any song lirik shows timed lines for. The model's weights are
 licensed for non-commercial use (CC-BY-NC 4.0).
 
+Thanks to [@tuncersahinci](https://github.com/tuncersahinci) for sharing notes on timing lyrics word by word.
+
 ## Without an agent
 
 The tool is an ordinary command. A song by hand:
@@ -158,13 +160,9 @@ command needs them.
   [your browser's cookies](https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp).
 - **What leaves your machine.** Searches go to LRCLIB and the web, the recording comes through yt-dlp from the link you played, and
   your agent sees the words. The sound stays here unless you set `WHISPER_URL`.
-- **Fewer questions.** Claude Code asks before each new kind of command. To let it run this tool, search the web and write in
-  `work/` without asking:
-
-  ```sh
-  claude --allowedTools "Bash(./lyrics:*)" "Bash(mkdir -p work/:*)" "Edit(work/**)" "Write(work/**)" WebSearch \
-    -- "read AGENTS.md and work through the lyrics list"
-  ```
+- **Permissions.** In Claude Code, `.claude/settings.json` here lets the agent run `./lyrics`, search the web and write in
+  `work/` without asking, once you have trusted the folder (it asks the first time you start `claude` in it; `claude -p`
+  does not, and refuses everything until then). Reading a web page still asks.
 - **Lyrics belong to their authors.** This gives them to your own lirik. If words you timed are missing from
   [LRCLIB](https://lrclib.net), consider adding them there, so the next person needs none of this.
 

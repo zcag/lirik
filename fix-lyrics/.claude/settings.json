@@ -1,0 +1,5 @@
+{
+  "permissions": {
+    "allow": ["Bash(./lyrics:*)", "Bash(mkdir -p work/:*)", "Edit(work/**)", "Write(work/**)", "WebSearch"]
+  }
+}
