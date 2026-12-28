@@ -114,7 +114,7 @@ and Spanish):
 Tell the agent "and time the words too", or run it yourself on any song lirik shows timed lines for. The model's weights are
 licensed for non-commercial use (CC-BY-NC 4.0).
 
-Thanks to [@tuncersahinci](https://github.com/tuncersahinci) for sharing notes on timing lyrics word by word.
+Thanks to [@tuncersahinci](https://github.com/tuncersahinci) for the word syncing.
 
 ## Without an agent
 
