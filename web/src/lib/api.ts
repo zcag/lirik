@@ -96,6 +96,16 @@ export interface LyricsFlag {
   at: string
 }
 
+// LyricsFix is how the fix of a flagged song stands: failed is given up on
+// for why, until it is tried again at retryAt or flagged again. The flag
+// itself is open only while it waits or is worked on.
+export interface LyricsFix {
+  state: 'waiting' | 'working' | 'fixed' | 'failed'
+  why?: string
+  at: string
+  retryAt?: string
+}
+
 // FlagLyrics marks the lyrics of the session key names, or clears its flag
 // when problem is null.
 export type FlagLyrics = (key: string, f: { title: string; problem: LyricsProblem; note?: string; atMs?: number } | null) => Promise<void>
@@ -133,6 +143,7 @@ export interface Playing {
   lyrics?: Lyrics
   lyricsState: 'found' | 'none' | 'looking'
   lyricsFlag?: LyricsFlag
+  lyricsFix?: LyricsFix
 }
 
 export interface PlayerView {
@@ -229,6 +240,7 @@ export interface Top {
 }
 
 export interface ListEntry extends LyricsFlag {
+  fix?: LyricsFix
   album?: string
   durationMs?: number
   audioMs?: number

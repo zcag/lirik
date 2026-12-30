@@ -35,6 +35,7 @@ data class Session(
     val can: Set<String>, val art: String, val lyrics: Lyrics?, val instrumental: Boolean, val lyricsState: String,
     val extrasState: String = "", val lineExtras: List<LineExtra> = emptyList(), val flagged: Boolean = false,
     val language: String = "", val mainLanguage: Boolean = false, val canExtras: Boolean = false,
+    val raw: JSONObject = JSONObject(), val makesExtras: Boolean = false,
 ) {
     /** Names the song as the web app does, for the "asked" of [Prefs.extras]. */
     val song get() = "$title|${artists.joinToString(", ")}"
@@ -75,6 +76,7 @@ data class Session(
                 o.optJSONObject("lyricsFlag") != null,
                 extras?.optString("language").orEmpty(), extras?.optBoolean("main") == true,
                 lines.isNotEmpty() && (makesExtras || extras != null),
+                o, makesExtras,
             )
         }
 
@@ -272,6 +274,7 @@ class LirikStage(private val c: Context) : NowSource {
 
     override fun command(c: Command) = when (c) {
         Command.TOGGLE_FLAG -> Playing.toggleFlag(::say)
+        Command.INFO_SHOWN -> Playing.current?.takeIf { it.canExtras && it.makesExtras && it.extrasState in setOf("", "failed") }?.let(Playing::makeExtras) ?: Unit
         Command.TOGGLE_TRANSLATION -> Playing.toggleTranslation(this.c, ::say)
         else -> Playing.command(this.c, c)
     }
@@ -299,7 +302,9 @@ class LirikStage(private val c: Context) : NowSource {
         )
         return NowState(track, withExtras(s), emptyList(), s.playing, s.positionMs, s.heardAt,
             flagged = s.flagged.takeIf { s.kind != "ad" && s.kind != "talk" },
-            translated = Playing.translated(Prefs(c).picked(), s).takeIf { s.canExtras && !s.instrumental })
+            flagFailed = !s.flagged && s.raw.optJSONObject("lyricsFix")?.optString("state") == "failed",
+            translated = Playing.translated(Prefs(c).picked(), s).takeIf { s.canExtras && !s.instrumental },
+            info = songInfo(s))
     }
 
     /** The lyrics with one extra under each line, as picked here or in the web app: the translation, else how to say it. */

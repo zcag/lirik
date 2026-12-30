@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, type ListEntry } from '../lib/api'
+  import { fixWords } from '../lib/fix'
   import Icon from '../lib/common/Icon.svelte'
   import { fmtTime } from '../lib/player.svelte'
   import { tick } from 'svelte'
@@ -73,6 +74,10 @@
       <p class="meta muted">
         {f.by === 'lirik' ? 'Played with none' : 'Flagged by ' + (f.by || 'you')} · <a class="when" href={href('lyrics', String(f.id))} title="Link to this entry">{when(f.at)}</a>{f.atMs != null ? ' · at ' + fmtTime(f.atMs) : ''}{f.player ? ' · ' + f.player : ''}
       </p>
+      {#if f.fix && !f.resolvedAt}
+        {@const w = fixWords(f.fix)}
+        <p class="fix {f.fix.state}"><strong>{w.head}</strong>{#if w.more}<br />{w.more}{/if}</p>
+      {/if}
       {#if f.note}<p class="note">{f.note}</p>{/if}
       {#if f.shown}<p class="meta muted">Showing then: {f.shown.source ?? f.shown.origin}{f.shown.record ? ' ' + f.shown.record : ''}</p>{/if}
       {#if f.resolvedAt}
@@ -185,6 +190,13 @@
     padding: 6px 10px;
     border-radius: var(--radius-s);
     background: var(--sunk);
+  }
+  .fix {
+    margin: 0;
+    font-size: var(--fs-s);
+  }
+  .fix.failed strong {
+    color: var(--bad);
   }
   .empty {
     display: grid;

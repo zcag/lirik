@@ -25,6 +25,10 @@ class StageView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = n
                 Stage.Hit.LYRICS -> switchMode()
                 Stage.Hit.FLAG -> source?.command(Command.TOGGLE_FLAG)
                 Stage.Hit.TRANSLATE -> source?.command(Command.TOGGLE_TRANSLATION)
+                Stage.Hit.INFO -> {
+                    if (stage.toggleInfo(SystemClock.elapsedRealtime())) source?.command(Command.INFO_SHOWN)
+                    invalidate()
+                }
                 null -> return false
             }
             return true

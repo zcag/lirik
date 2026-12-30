@@ -36,6 +36,7 @@ test("lirik echoing the extension's own lyrics shows the extension's", () => {
 test("the song's flag in lirik shows, never the one for the video before", () => {
   const flag = { id: 3, problem: 'timing', at: '2026-01-01T00:00:00Z' }
   assert.deepEqual(stageView({ s: tab, r: found, local: ours, echo: { trackId: 'v1', lyricsFlag: flag } }).flag, flag)
+  assert.equal(stageView({ s: tab, r: found, local: ours, echo: { trackId: "v1", lyricsFix: { state: "failed" } } }).fix.state, "failed")
   assert.equal(stageView({ s: tab, r: found, local: ours, echo: { trackId: 'v0', lyricsFlag: flag } }).flag, null)
   assert.equal(stageView({ s: tab, r: found, local: ours }).flag, null)
 })

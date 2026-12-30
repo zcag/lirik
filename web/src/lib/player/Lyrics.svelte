@@ -5,7 +5,6 @@
   import { canDo, control, positionOf, ticking } from '../player.svelte'
   import { lineStarts, sungAt } from '../sung'
   import Bars from './Bars.svelte'
-  import LyricsCredit from './LyricsCredit.svelte'
 
   // compact is a few lines around the one sung now, centred, that follow
   // the song and are not scrolled by hand.
@@ -177,7 +176,6 @@
     <p>{s.track.kind === 'ad' ? 'An ad is playing' : s.track.kind === 'episode' ? 'Episodes have no lyrics': s.track.kind === 'talk' ? 'Nothing sung right now' : 'No lyrics for this one'}</p>
   </div>
 {/if}
-{#if !compact && lyrics && (lyrics.instrumental || lyrics.lines.length)}<LyricsCredit {lyrics} />{/if}
 </div>
 
 <style>

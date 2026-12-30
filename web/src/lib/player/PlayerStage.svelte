@@ -10,6 +10,7 @@
   import Lyrics from './Lyrics.svelte'
   import LyricsFlag from './LyricsFlag.svelte'
   import Deck from './Deck.svelte'
+  import SongInfo from './SongInfo.svelte'
   import { artists, canDo, control, current, lyricsFit, player, positionOf, ticking, togglePlay } from '../player.svelte'
   import { load, save } from '../local'
   const native = (window as { lirikNative?: { keepAwake?: (on: boolean) => void; openStage?: () => void } }).lirikNative
@@ -17,7 +18,7 @@
   // back is the way out (absent on the public page), actions more buttons
   // at the end of the header, empty what shows when nothing plays, flag how
   // to flag the lyrics (absent where that is not allowed), make how to ask
-  // for their translation and reading.
+  // for their translation, reading and story.
   let { back, actions, empty, flag, make }: { back?: { href: string; go: () => void }; actions?: Snippet; empty: Snippet; flag?: FlagLyrics; make?: MakeExtras } =
     $props()
 
@@ -88,6 +89,10 @@
 
 <svelte:window onkeydown={onkey} />
 
+{#snippet info()}
+  {#if s && !['ad', 'talk', 'episode'].includes(s.track.kind ?? '')}<SongInfo {s} {make} />{/if}
+{/snippet}
+
 <div
   class="stage media"
   class:empty={!s}
@@ -144,7 +149,7 @@
   </header>
 
   {#if s}
-    <Deck {s} {pos} sides={car ? 'hidden' : true} />
+    <Deck {s} {pos} {info} sides={car ? 'hidden' : true} />
 
     {#if lyricsShown}
       <section class="words" aria-label="Lyrics">

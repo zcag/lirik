@@ -50,26 +50,11 @@
         <p class="meta">Making them for this song, a moment…</p>
       {:else if ex?.state === 'failed'}
         <p class="meta">Couldn't make them: {ex.error}</p>
-      {:else if ex?.state === 'ready'}
-        <div class="about">
-          <p class="meta">
-            {[ex.languages?.length ? ex.languages.map(lang).join(', ') : lang(ex.language), ex.mood, ...(ex.themes ?? [])].filter(Boolean).join(' · ')}
-          </p>
-          {#if ex.title}<p class="title">“{ex.title}”</p>{/if}
-          {#if ex.about}<p>{ex.about}</p>{/if}
-          {#if ex.background}<p class="soft">{ex.background}</p>{/if}
-          {#if ex.original}
-            <p class="soft">
-              Of {ex.original.title}{ex.original.artist ? ` by ${ex.original.artist}` : ''}{ex.original.language ? ` (${lang(ex.original.language)})` : ''}{ex.original.note ? `: ${ex.original.note}` : ''}
-            </p>
-          {/if}
-          <p class="meta">{ex.own ? 'Given by' : 'Made by'} {ex.by}</p>
-        </div>
-      {:else if !on}
+      {:else if !ex && !on}
         <p class="meta">Turn one on and lirik makes it for this song, once.</p>
-      {:else if asking.error}
+      {:else if !ex && asking.error}
         <p class="meta">Couldn't ask lirik for them: {asking.error}</p>
-      {:else if s.lyrics?.lines.length && !s.lyrics.instrumental}
+      {:else if !ex && s.lyrics?.lines.length && !s.lyrics.instrumental}
         <p class="meta">Asking lirik for them…</p>
       {/if}
     </div>
@@ -122,22 +107,6 @@
   .chip[aria-checked='true'] {
     background: var(--on-media);
     color: var(--art-base, var(--media-bg));
-  }
-  .about {
-    display: grid;
-    gap: 6px;
-    padding-top: 10px;
-    border-top: 1px solid color-mix(in oklab, var(--on-media) 14%, transparent);
-  }
-  .about p {
-    margin: 0;
-    line-height: 1.4;
-  }
-  .title {
-    font-weight: 650;
-  }
-  .soft {
-    color: color-mix(in oklab, var(--on-media) 72%, transparent);
   }
   .meta {
     margin: 0;

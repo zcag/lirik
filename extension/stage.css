@@ -391,14 +391,24 @@ footer {
   border-top: 1px solid rgb(255 255 255 / 0.06);
 }
 .credit {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
   font-size: 11.5px;
   color: color-mix(in oklab, var(--ink) 52%, transparent);
+  text-align: left;
+  transition: color 160ms;
+}
+.credit svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.credit span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: left;
-  transition: color 160ms;
 }
 .credit:hover {
   color: var(--ink);
@@ -524,6 +534,30 @@ footer {
   display: grid;
   grid-template-columns: 82px 1fr;
   gap: 8px;
+}
+.about p,
+.about h4 {
+  margin: 0;
+}
+.about h4 {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: color-mix(in oklab, var(--ink) 50%, transparent);
+}
+.about h4:not(:first-child) {
+  margin-top: 6px;
+}
+.about .fix {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  background: rgb(255 255 255 / 0.1);
+}
+.about .fix.failed {
+  background: rgb(235 80 70 / 0.35);
 }
 .about b {
   font-weight: 600;
@@ -729,14 +763,6 @@ footer {
   border-top: 1px solid rgb(255 255 255 / 0.12);
   line-height: 1.4;
   color: color-mix(in oklab, var(--ink) 80%, transparent);
-}
-.xsong p {
-  margin: 0;
-}
-.xsong p:first-child,
-.xsong p:last-child {
-  font-size: 11.5px;
-  color: color-mix(in oklab, var(--ink) 55%, transparent);
 }
 .ovx {
   max-width: 100%;

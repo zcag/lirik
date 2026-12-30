@@ -35,7 +35,7 @@ import kotlin.math.sin
  * come soon (a scroll or fade in flight) or can wait.
  */
 class Stage {
-    enum class Hit { ART, LYRICS, FLAG, TRANSLATE }
+    enum class Hit { ART, LYRICS, FLAG, TRANSLATE, INFO }
 
     private var w = 1
     private var h = 1
@@ -53,6 +53,7 @@ class Stage {
     private val lyricRect = RectF()
     private val flagRect = RectF()
     private val translateRect = RectF()
+    private val infoRect = RectF()
     private val layouts = LruCache<String, StaticLayout>(240)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val fadePaint = Paint()
@@ -69,6 +70,15 @@ class Stage {
 
     fun setMode(m: StageMode, now: Long = 0L) { if (m != mode) { mode = m; modeAt = now } }
 
+    private var infoOpen = false
+
+    /** Opens or closes the info card; true when it is open now. */
+    fun toggleInfo(now: Long): Boolean {
+        infoOpen = !infoOpen
+        modeAt = now
+        return infoOpen
+    }
+
     /** Pixels per dp of the target (surface dpi / 160); text never goes below a readable size in dp. */
     var density = 1f
 
@@ -82,6 +92,7 @@ class Stage {
             shownKey = key
             changedAt = s.at
             scroll = -0.6f
+            infoOpen = false
         }
         if (s.track?.art !== bgKey) {
             bgKey = s.track?.art
@@ -123,6 +134,7 @@ class Stage {
     fun hit(x: Float, y: Float): Hit? = when {
         flagRect.contains(x, y) -> Hit.FLAG
         translateRect.contains(x, y) -> Hit.TRANSLATE
+        infoRect.contains(x, y) -> Hit.INFO
         artRect.contains(x, y) -> Hit.ART
         lyricRect.contains(x, y) -> Hit.LYRICS
         else -> null
@@ -139,6 +151,7 @@ class Stage {
 
         flagRect.setEmpty()
         translateRect.setEmpty()
+        infoRect.setEmpty()
         val V = RectF(area)
         val wide = V.width() >= V.height() * 1.25f
         val t = state.track
@@ -151,7 +164,7 @@ class Stage {
         val switch = ((now - modeAt) / 320f).coerceIn(0f, 1f)
         val contentAlpha = (ease * (1 - (1 - switch) * (1 - switch)) * 255).toInt()
         val lyricsMoving = when {
-            mode == StageMode.LYRICS && lyricsShown() -> lyricsLayout(c, V, t, pos, contentAlpha, dt)
+            infoShown() || mode == StageMode.LYRICS && lyricsShown() -> lyricsLayout(c, V, t, pos, contentAlpha, dt)
             wide -> wideLayout(c, V, t, pos, contentAlpha, dt)
             else -> narrowLayout(c, V, t, pos, contentAlpha, dt)
         }
@@ -200,8 +213,10 @@ class Stage {
         val subSize = hh * 0.24f
         val blockH = titleSize * 1.25f + if (sub.isEmpty()) 0f else subSize * 1.3f
         var y = artRect.centerY() - blockH / 2
-        y = text(c, t.title, tx, y, tw, titleSize, BOLD, 1, Color.WHITE, alpha)
-        if (sub.isNotEmpty()) text(c, sub, tx, y, tw, subSize, REGULAR, 1, 0xC8FFFFFF.toInt(), alpha)
+        val top = y
+        y = title(c, t.title, tx, y, tw, titleSize, 1, alpha)
+        if (sub.isNotEmpty()) y = text(c, sub, tx, y, tw, subSize, REGULAR, 1, 0xC8FFFFFF.toInt(), alpha)
+        infoTap(tx, top, tw, y)
         if (timeW > 0) {
             text(c, clock(pos) + " / " + clock(t.durationMs), right - timeW, artRect.centerY() - subSize * 0.65f, timeW, subSize, MEDIUM, 1,
                 0xA0FFFFFF.toInt(), alpha, align = Layout.Alignment.ALIGN_OPPOSITE)
@@ -210,6 +225,12 @@ class Stage {
             bar(c, V.left + pad, artRect.bottom + pad * 0.6f, V.width() - 2 * pad, max(3f, density * 2.5f), pos, t.durationMs, alpha)
         }
         lyricRect.set(V.left + pad, artRect.bottom + pad * 1.1f, V.right - pad, V.bottom)
+        if (infoShown()) {
+            infoRect.set(lyricRect)
+            val r = RectF(lyricRect.left, lyricRect.top + pad * 0.3f, lyricRect.right, lyricRect.bottom - pad)
+            InfoCard(density, accent) { s, w, size, bold, lines -> lay(s, w, size, if (bold) MEDIUM else REGULAR, lines) }.draw(c, r, state.info!!, alpha)
+            return false
+        }
         return lyricsOrSchedule(c, lyricRect, t, pos, min(lyricRect.height() * 0.2f, lyricRect.width() * if (V.height() > V.width()) 0.125f else 0.1f), alpha, dt)
     }
 
@@ -223,8 +244,10 @@ class Stage {
         buttons(c, artRect.left + leftW, artRect.top + buttonSize / 2, buttonSize, alpha, stacked = true)
         var y = artRect.bottom + pad * 0.55f
         val tw = leftW
-        y = text(c, t.title, artRect.left, y, tw, V.height() * 0.052f, BOLD, 2, Color.WHITE, alpha)
+        val top = y
+        y = title(c, t.title, artRect.left, y, tw, V.height() * 0.052f, 2, alpha)
         if (t.artist.isNotEmpty()) y = text(c, t.artist, artRect.left, y + V.height() * 0.006f, tw, V.height() * 0.034f, REGULAR, 1, 0xD0FFFFFF.toInt(), alpha)
+        infoTap(artRect.left, top, tw, y)
         val src = listOfNotNull(t.source.ifEmpty { null }, t.label.takeIf { lyricsShown() }).joinToString("  ·  ").uppercase()
         if (src.isNotEmpty()) y = text(c, src, artRect.left, y + V.height() * 0.012f, tw, V.height() * 0.022f, MEDIUM, 1, accent, alpha, 0.14f)
         if (t.durationMs > 0) progress(c, artRect.left, y + V.height() * 0.03f, tw, V.height(), pos, t.durationMs, alpha)
@@ -244,8 +267,10 @@ class Stage {
         val top0 = artRect.centerY() - if (state.flagged != null && state.translated != null) size * PITCH / 2 else 0f
         val tw = V.right - pad - buttons(c, V.right - pad, top0, size, alpha, stacked = true) - tx
         var y = artRect.top + art * 0.06f
-        y = text(c, t.title, tx, y, tw, art * 0.24f, BOLD, 2, Color.WHITE, alpha)
+        val titleTop = y
+        y = title(c, t.title, tx, y, tw, art * 0.24f, 2, alpha)
         if (t.artist.isNotEmpty()) y = text(c, t.artist, tx, y + art * 0.02f, tw, art * 0.16f, REGULAR, 1, 0xD0FFFFFF.toInt(), alpha)
+        infoTap(tx, titleTop, tw, y)
         val src = listOfNotNull(t.source.ifEmpty { null }, t.label.takeIf { lyricsShown() }).joinToString("  ·  ").uppercase()
         if (src.isNotEmpty()) text(c, src, tx, y + art * 0.04f, tw, art * 0.11f, MEDIUM, 1, accent, alpha, 0.14f)
         var top = artRect.bottom + pad * 0.8f
@@ -299,6 +324,38 @@ class Stage {
         p.alpha = 255
     }
 
+    private fun infoShown() = infoOpen && state.info != null
+
+    /** The title, with a small info mark after it when there is more to tell. */
+    private fun title(c: Canvas, s: String, x: Float, y: Float, width: Float, size0: Float, lines: Int, alpha: Int): Float {
+        if (state.info == null) return text(c, s, x, y, width, size0, BOLD, lines, Color.WHITE, alpha)
+        val size = max(size0, minText(BOLD, 0f))
+        val d = size * 0.85f
+        val w = width - d * 1.5f
+        val end = text(c, s, x, y, w, size, BOLD, lines, Color.WHITE, alpha)
+        val l = lay(s, w, size, BOLD, lines)
+        val row = l.lineCount - 1
+        val cx = x + l.getLineRight(row) + d
+        val cy = y + (l.getLineTop(row) + l.getLineBottom(row)) / 2f
+        val u = d / 24
+        p.color = if (infoOpen) ColorUtils.setAlphaComponent(accent, alpha) else Color.argb((alpha * 0.6f).toInt(), 255, 255, 255)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 2.2f * u
+        p.strokeCap = Paint.Cap.ROUND
+        c.drawCircle(cx, cy, 10 * u, p)
+        c.drawLine(cx, cy - 0.5f * u, cx, cy + 5 * u, p)
+        p.style = Paint.Style.FILL
+        c.drawCircle(cx, cy - 4.8f * u, 1.5f * u, p)
+        return end
+    }
+
+    /** The title and what is under it open the info card: too small a mark to aim at while driving. */
+    private fun infoTap(x: Float, top: Float, width: Float, bottom: Float) {
+        if (state.info == null) return
+        val grow = max(0f, density * 56f - (bottom - top)) / 2
+        infoRect.set(x, top - grow, x + width, bottom + grow)
+    }
+
     /**
      * The flag and translate buttons, those the source offers, the first's right edge at [right] and the next to its left,
      * or under it when [stacked]; returns the width they took. Drawn here and not in the car's action strip, which hides
@@ -307,7 +364,7 @@ class Stage {
     private fun buttons(c: Canvas, right: Float, cy: Float, size0: Float, alpha: Int, stacked: Boolean = false): Float {
         val size = max(size0, density * 48f)
         val offered = listOfNotNull(
-            state.flagged?.let { on -> flagRect to { r: RectF -> button(c, r, FLAG_ICON, on, alpha, filled = true) } },
+            state.flagged?.let { on -> flagRect to { r: RectF -> button(c, r, if (state.flagFailed) FLAG_OFF_ICON else FLAG_ICON, on, alpha, filled = true) } },
             state.translated?.let { on -> translateRect to { r: RectF -> button(c, r, TRANSLATE_ICON, on, alpha) } },
         )
         for ((i, b) in offered.withIndex()) {
@@ -565,6 +622,7 @@ class Stage {
         private const val SOFT = 0.25f
         private const val PITCH = 1.2f
         private val FLAG_ICON = PathParser.createPathFromPathData("M5.5 20.5V3.5H18.5L16 8L18.5 12.5H5.5")
+        private val FLAG_OFF_ICON = PathParser.createPathFromPathData("M5.5 20.5V6.5M8 3.5H18.5L16 8L18.5 12.5H17M5.5 12.5H11M2.5 3.5L19.5 20.5")
         private val TRANSLATE_ICON = PathParser.createPathFromPathData(
             "M4 5h9M8.5 3v2M6 5c.6 3.2 2.8 5.8 6 7.5M11 5c-.6 3.4-3.2 6.4-7 8M12.5 21l4-10 4 10M14 17.5h5")
 

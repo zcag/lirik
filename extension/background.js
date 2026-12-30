@@ -19,12 +19,13 @@ const shown = new Map()
 let lastPost = null
 let flagNext = null
 let extrasOn = false
+let storyOf = null
 
-/** What the user shows beside the lyrics; asked is the last video a translation was turned on for by hand. */
+/** What the user shows beside the lyrics; asked is the last video a translation was turned on for by hand, storyOf the last whose info card was opened. */
 async function extrasWanted() {
   const { extras = {} } = await chrome.storage.local.get('extras')
   const always = Boolean(extras.translation || (extras.reading && extras.reading !== 'off') || extras.notes)
-  return { extras, wanted: videoId => always || extras.asked === videoId }
+  return { extras, wanted: videoId => always || extras.asked === videoId || storyOf === videoId }
 }
 
 const ready = (async () => {
@@ -269,6 +270,12 @@ async function handle(msg, sender) {
       await chrome.storage.local.set({ extras: msg.extras })
       stage()
       post()
+      return
+    case 'story':
+      if (extrasOn && storyOf !== msg.videoId) {
+        storyOf = msg.videoId
+        post()
+      }
       return
     case 'overlay':
       await chrome.storage.local.set({ overlay: msg.on })

@@ -39,6 +39,17 @@ class StagePreviewTest {
         return b
     }
 
+    private val info = Info(
+        listOf(
+            InfoBlock("About the song", listOf(
+                "Someone walks home at night with the radio low, sure that every light on the street still remembers a person who left.",
+                "Written on a night train between two shows; the band kept the first take because the tape hiss sounded like rain."), "English · wistful · homecoming · memory"),
+            InfoBlock("Lyrics", rows = listOf("From" to "LRCLIB, found by lirik", "Timing" to "Synced line by line, 7 of 9 lines word by word",
+                "Words timed by" to "word-times", "Looked up" to "Dec 30, 2026", "Record" to "#123 · The Example Band, Streetlight Song, 3:34", "Matched on" to "exact title and artist, the recording's length")),
+        ),
+        "Could not be fixed", "No recording of it could be found. It will be tried again Jan 6, or now if you flag it again", bad = true,
+    )
+
     private fun state(): NowState {
         val lines = listOf(
             "Walking down the old road home", "Every streetlight knows my name", "I keep the radio on low",
@@ -51,24 +62,25 @@ class StagePreviewTest {
             })
         }
         val t = Track("k", "Streetlight Song", "The Example Band", "Night Drive · Kitchen speaker", art = art(), durationMs = 214_000)
-        return NowState(t, Lyrics(lines, timed = true), emptyList(), playing = true, positionMs = 10_000, at = 0, flagged = false, translated = true)
+        return NowState(t, Lyrics(lines, timed = true), emptyList(), playing = true, positionMs = 10_000, at = 0, flagged = false, flagFailed = true, translated = true, info = info)
     }
 
     @Test fun previews() {
         if (System.getProperty("nowstage.previews") == null) return
         val out = File("build/previews").apply { mkdirs() }
-        for (s in sizes) for (m in StageMode.entries) {
+        for (s in sizes) for (m in StageMode.entries) for (open in listOf(false, true)) {
             val stage = Stage().apply {
                 density = s.density
                 setMode(m)
                 resize(s.w, s.h)
                 s.visible?.let(::visible)
                 update(state())
+                if (open) toggleInfo(0)
             }
             val b = Bitmap.createBitmap(s.w, s.h, Bitmap.Config.ARGB_8888)
             val c = Canvas(b)
             for (f in 0..120) stage.draw(c, 2_000L + f * 16L)
-            File(out, "${s.name}-${m.name.lowercase()}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(out, "${s.name}-${m.name.lowercase()}${if (open) "-info" else ""}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 }

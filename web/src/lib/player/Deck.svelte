@@ -9,8 +9,9 @@
   // The player's deck: cover, title, artists, where it is from, progress,
   // controls, device and volume. open, when given, is where the cover and
   // title lead (else the title leads to the track); sides hides shuffle
-  // and repeat but keeps their room; tail goes at the end of the last row.
-  let { s, pos, open, tail, sides = true }: { s: Playing; pos: number; open?: string; tail?: Snippet; sides?: boolean | 'hidden' } = $props()
+  // and repeat but keeps their room; info goes beside the title, tail at
+  // the end of the last row.
+  let { s, pos, open, info, tail, sides = true }: { s: Playing; pos: number; open?: string; info?: Snippet; tail?: Snippet; sides?: boolean | 'hidden' } = $props()
 
   let vol = $state<number>()
   let volTimer: ReturnType<typeof setTimeout>
@@ -32,12 +33,15 @@
   <svelte:element this={open ? 'a' : 'div'} class="art" href={open} target={open ? '_blank' : undefined} rel={open ? 'noopener' : undefined} tabindex={open ? -1 : undefined}>
     {#if s.art}<img src={s.art} alt="Cover of {s.track.album || s.track.title}" />{:else}<Icon name="music" size={32} />{/if}
   </svelte:element>
-  <div class="meta">
-    <h1 class="title">
-      {#if link}<a href={link} target="_blank" rel="noopener noreferrer">{s.track.title}</a>{:else}{s.track.title}{/if}
-    </h1>
-    {#if artists(s)}<p class="artist">{artists(s)}</p>{/if}
-    {#if fromWords(s)}<p class="from">{fromWords(s)}</p>{/if}
+  <div class="head">
+    <div class="meta">
+      <h1 class="title">
+        {#if link}<a href={link} target="_blank" rel="noopener noreferrer">{s.track.title}</a>{:else}{s.track.title}{/if}
+      </h1>
+      {#if artists(s)}<p class="artist">{artists(s)}</p>{/if}
+      {#if fromWords(s)}<p class="from">{fromWords(s)}</p>{/if}
+    </div>
+    {@render info?.()}
   </div>
 
   <Scrub {s} {pos} />
@@ -89,7 +93,13 @@
   .paused .art {
     transform: scale(0.94);
   }
+  .head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
   .meta {
+    flex: 1;
     min-width: 0;
     display: grid;
     gap: 4px;

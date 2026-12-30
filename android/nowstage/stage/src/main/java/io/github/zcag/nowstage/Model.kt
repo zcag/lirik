@@ -48,8 +48,9 @@ data class Lyrics(val lines: List<LyricLine>, val timed: Boolean, val source: St
 /**
  * What the stage shows. Position is [positionMs] at [at] (elapsedRealtime) and runs on while [playing], so the
  * renderer can animate between updates without the host pushing every frame. [flagged] says whether the listener
- * flagged this item's lyrics as wrong or missing; null offers no flag button. [translated] says whether the listener
- * wants lines translated ([LyricLine.sub]); null offers no translate button.
+ * flagged this item's lyrics as wrong or missing; null offers no flag button.
+ * [flagFailed] says a flag was given up on: the button shows it struck through, and a tap flags again. [translated] says whether the listener
+ * wants lines translated ([LyricLine.sub]); null offers no translate button. [info], when there is any, opens from the title.
  */
 data class NowState(
     val track: Track? = null,
@@ -61,12 +62,15 @@ data class NowState(
     val accent: Int? = null,
     val showLyrics: Boolean = true,
     val flagged: Boolean? = null,
+    val flagFailed: Boolean = false,
     val translated: Boolean? = null,
+    val info: Info? = null,
 ) {
     fun position(now: Long = SystemClock.elapsedRealtime()) = if (playing) positionMs + (now - at) else positionMs
 }
 
-enum class Command { PLAY_PAUSE, NEXT, PREVIOUS, TOGGLE_LYRICS, TOGGLE_FLAG, TOGGLE_TRANSLATION }
+/** What the stage's buttons ask of the host; INFO_SHOWN says the info card was opened, for a host that makes some of it on demand. */
+enum class Command { PLAY_PAUSE, NEXT, PREVIOUS, TOGGLE_LYRICS, TOGGLE_FLAG, TOGGLE_TRANSLATION, INFO_SHOWN }
 
 /** How the stage lays out: the lyrics over the whole area under a slim song header, or the song and lyrics side by side. */
 enum class StageMode {

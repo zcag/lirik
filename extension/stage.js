@@ -12,6 +12,15 @@
   const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`
   const chevron = icon('<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>')
   const flagIcon = icon('<path d="M5 21V4h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>')
+  const flagOffIcon = icon('<path d="M5 21V7M8 4h8l-2 4 2 4h-1M5 12h6M3 3.5L20 20.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>')
+  const infoIcon = icon('<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>')
+  const FIX = { waiting: 'Flagged, waiting to be fixed', working: 'Flagged, being fixed now', fixed: 'Lyrics fixed', failed: 'Could not be fixed' }
+  const day = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  const fixMore = f => [
+    f.why?.replace(/[.\s]*$/, '').replace(/^./, c => c.toUpperCase()),
+    f.state === 'fixed' && f.at && day(f.at),
+    f.state === 'failed' && (f.retryAt ? `It will be tried again ${day(f.retryAt)}, or now if you flag it again` : 'Flag it again to have it retried'),
+  ].filter(Boolean).join('. ')
   const PROBLEMS = { missing: 'Missing', words: 'Wrong words', timing: 'Out of sync', other: 'Something else' }
   const translateIcon = icon('<path d="M4 5h9M8.5 3v2M6 5c.6 3.2 2.8 5.8 6 7.5M11 5c-.6 3.4-3.2 6.4-7 8M12.5 21l4-10 4 10M14 17.5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>')
   const READINGS = { off: 'Off', respell: 'Simple', ipa: 'IPA' }
@@ -77,7 +86,7 @@
     <div class="progress"><i></i></div>
     <div class="body"></div>
     <footer>
-      <button class="credit" type="button"></button>
+      <button class="credit" type="button" title="About the song and its lyrics" aria-expanded="false">${infoIcon}<span></span></button>
       <div class="tools">
         <button type="button" class="icon extras-toggle" title="Translation and pronunciation">${translateIcon}</button>
         <button type="button" class="icon flag-toggle" title="Lyrics missing or wrong? Flag them in lirik">${flagIcon}</button>
@@ -154,9 +163,9 @@
     flagAt = Math.round((video()?.currentTime ?? 0) * 1000)
     flagbox.querySelector('.at input').checked = f?.atMs != null
     flagbox.querySelector('.at span').textContent = `At ${mmss(flagAt)}`
-    flagbox.querySelector('.flaghead').textContent = f ? `Flagged: ${PROBLEMS[f.problem] ?? f.problem}` : "What's wrong with the lyrics?"
-    flagbox.querySelector('.clear').hidden = !f
-    flagbox.querySelector('.send').textContent = f ? 'Update' : 'Flag'
+    flagbox.querySelector('.flaghead').textContent = f ? `Flagged: ${PROBLEMS[f.problem] ?? f.problem}` : view.fix?.state === 'failed' ? `${FIX.failed}. ${fixMore(view.fix)}` : "What's wrong with the lyrics?"
+    flagbox.querySelector('.clear').hidden = !f && view.fix?.state !== 'failed'
+    flagbox.querySelector('.send').textContent = f ? 'Update' : view.fix?.state === 'failed' ? 'Flag again' : 'Flag'
     flagbox.scrollIntoView({ block: 'nearest' })
   }
   $('.flag-toggle').onclick = () => openFlag()
@@ -193,18 +202,51 @@
     }
     for (const c of extrasbox.querySelectorAll('[data-reading]')) c.classList.toggle('on', (p.reading ?? 'off') === c.dataset.reading)
     const x = v.lyrics?.extras
+    const status = !x ? (on ? 'Asking lirik for them…' : 'Turn one on and lirik makes it for this song, once.')
+      : x.state === 'making' ? 'Making them for this song, a moment…'
+      : x.state === 'failed' ? `Couldn't make them: ${x.error ?? ''}`
+      : main ? `${langName(x.language)} is one of your main languages: its songs show no translation or pronunciation unless you turn the translation on for one.`
+      : ''
     const song = extrasbox.querySelector('.xsong')
-    const rows = !x ? [on ? 'Asking lirik for them…' : 'Turn one on and lirik makes it for this song, once.']
-      : x.state === 'making' ? ['Making them for this song, a moment…']
-      : x.state === 'failed' ? [`Couldn't make them: ${x.error ?? ''}`]
-      : [
-          main && `${langName(x.language)} is one of your main languages: its songs show no translation or pronunciation unless you turn the translation on for one.`,
-          [(x.languages?.length ? x.languages : [x.language]).filter(Boolean).map(langName).join(', '), x.mood, ...(x.themes ?? [])].filter(Boolean).join(' · '),
-          x.title && `“${x.title}”`, x.about, x.background,
-          x.original && `Of ${x.original.title}${x.original.artist ? ` by ${x.original.artist}` : ''}${x.original.note ? `: ${x.original.note}` : ''}`,
-          `${x.own ? 'Given by' : 'Made by'} ${x.by}`,
-        ]
-    song.replaceChildren(...rows.filter(Boolean).map(r => text('p', '', r)))
+    song.hidden = !status
+    song.textContent = status
+  }
+  /** The one card about the song and its lyrics, the same as lirik's player has (web/src/lib/player/SongInfoCard.svelte). */
+  function showInfo(v) {
+    const about = $('.about')
+    if (!v || about.hidden) return
+    const l = v.lyrics, e = l?.extras, x = e?.state === 'ready' ? e : null
+    const timed = l?.lines?.filter(y => y.words).length ?? 0
+    const row = ([k, val, href]) => {
+      const el = h('div')
+      el.append(text('b', '', k), href ? Object.assign(h('a'), { href, target: '_blank', rel: 'noopener', textContent: val }) : text('span', '', val))
+      return el
+    }
+    const fix = v.fix && h('p', `fix ${v.fix.state}`)
+    if (fix) fix.append(text('strong', '', FIX[v.fix.state] ?? v.fix.state), text('span', '', fixMore(v.fix)))
+    const story = x ? [
+      x.title && `“${x.title}”`, x.about, x.background,
+      x.original && `Of ${x.original.title}${x.original.artist ? ` by ${x.original.artist}` : ''}${x.original.note ? `: ${x.original.note}` : ''}`,
+      [(x.languages?.length ? x.languages : [x.language]).filter(Boolean).map(langName).join(', '), x.mood, ...(x.themes ?? [])].filter(Boolean).join(' · '),
+      x.by && `${x.own ? 'Given by' : 'Written by'} ${x.by}`,
+    ] : e?.state === 'failed' ? [`Couldn't write about it: ${e.error ?? ''}`]
+      : v.extrasOn && l?.lines?.length ? ['Reading the song, a moment…'] : []
+    about.replaceChildren(...[
+      fix,
+      story.length && text('h4', '', 'About the song'),
+      ...story.filter(Boolean).map(t => text('p', '', t)),
+      text('h4', '', 'Lyrics'),
+      ...(l ? [
+        ['From', [l.source || 'lirik', origin(l)].join(', '), l.url],
+        ['Timing', l.instrumental ? 'Instrumental' : !l.synced ? `Not synced, ${l.lines.length} lines` : `Synced line by line${!timed ? '' : timed === l.lines.length ? ' and word by word' : `, ${timed} of ${l.lines.length} lines word by word`}`],
+        l.wordsBy && ['Words timed by', l.wordsBy],
+        l.record && ['Record', l.record],
+        l.match && ['Matched on', l.match],
+        l.note && ['Note', l.note],
+        l.at && ['Looked up', day(l.at)],
+      ] : [['From', 'None found for this one']]).filter(Boolean).map(row),
+      v.song.via && row(['Song from', v.song.via]),
+    ].filter(Boolean))
   }
   const ovExtra = x => {
     const { translation, reading } = view ? subsOf(view, x) : {}
@@ -228,7 +270,11 @@
   $('.credit').onclick = () => {
     const a = $('.about')
     a.hidden = !a.hidden
-    if (!a.hidden) flagbox.hidden = true
+    $('.credit').setAttribute('aria-expanded', String(!a.hidden))
+    if (a.hidden) return
+    flagbox.hidden = extrasbox.hidden = true
+    ask({ type: 'story', videoId: view?.videoId })
+    showInfo(view)
   }
   for (const ev of ['wheel', 'touchstart', 'keydown']) body.addEventListener(ev, () => { cancelAnimationFrame(tween); holdUntil = Date.now() + HOLD }, { passive: true })
 
@@ -312,31 +358,18 @@
     $('.overlay-toggle').classList.toggle('on', v.overlay)
     const flagToggle = $('.flag-toggle')
     flagToggle.hidden = v.ad || !v.song.via
+    const failed = v.fix?.state === 'failed'
     flagToggle.classList.toggle('on', Boolean(v.flag))
-    flagToggle.title = v.flag ? `Flagged in lirik: ${PROBLEMS[v.flag.problem] ?? v.flag.problem}` : 'Lyrics missing or wrong? Flag them in lirik'
+    if (flagToggle.dataset.failed !== String(failed)) {
+      flagToggle.dataset.failed = String(failed)
+      flagToggle.innerHTML = failed ? flagOffIcon : flagIcon
+    }
+    flagToggle.title = v.flag ? `Flagged in lirik: ${PROBLEMS[v.flag.problem] ?? v.flag.problem}` : failed ? 'These lyrics could not be fixed. Flag them again' : 'Lyrics missing or wrong? Flag them in lirik'
     const l = v.lyrics
     const credit = $('.credit')
-    credit.hidden = !l
-    if (l) credit.textContent = `${l.synced ? 'Synced' : 'Lyrics'} · ${l.source || 'lirik'} · ${origin(l)}`
-    const x = l?.extras?.state === 'ready' ? l.extras : null
-    $('.about').replaceChildren(...[
-      x?.title && ['Title', `“${x.title}”`],
-      x?.about && ['About', x.about],
-      x?.background && ['Background', x.background],
-      x?.original && ['Original', `${x.original.title}${x.original.artist ? ` by ${x.original.artist}` : ''}${x.original.note ? `: ${x.original.note}` : ''}`],
-      x && ['Language', (x.languages?.length ? x.languages : [x.language]).filter(Boolean).map(langName).join(', ')],
-      x && (x.mood || x.themes?.length) && ['Mood', [x.mood, ...(x.themes ?? [])].filter(Boolean).join(' · ').toLowerCase()],
-      l?.record && ['Record', l.record, l.url],
-      l?.match && ['Matched on', l.match],
-      l?.note && ['Note', l.note],
-      v.song.via && ['Song from', v.song.via],
-      l?.at && ['When', new Date(l.at).toLocaleString()],
-    ].filter(Boolean).map(([k, val, href]) => {
-      const value = href ? Object.assign(h('a'), { href, target: '_blank', rel: 'noopener', textContent: val }) : text('span', '', val)
-      const row = h('div')
-      row.append(text('b', '', k), value)
-      return row
-    }))
+    credit.hidden = !l && !v.fix
+    credit.querySelector('span').textContent = l ? `${l.synced ? 'Synced' : 'Lyrics'} · ${l.source || 'lirik'} · ${origin(l)}` : 'No lyrics'
+    showInfo(v)
     showExtras(v)
     const key = `${v.videoId}|${v.lyricsState}|${v.finding && !l}|${JSON.stringify(l)}|${JSON.stringify(v.extras)}`
     if (key !== lyricsKey) {

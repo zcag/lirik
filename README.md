@@ -118,6 +118,7 @@ The [Android app](android) does three things:
 The same stage runs on **Android Auto**, drawn straight onto the car's screen rather than squeezed into a stock media
 template. Tap the lyrics to switch between the lyrics over the whole area and the cover beside them; play, previous
 and next sit at the top, and beside the song one tap turns the translation on or off and another flags wrong lyrics.
+Tap the title for the info card, tap the card to close it.
 
 <picture>
   <img src="docs/img/car.webp" alt="Two Android Auto screens. On the left, lirik in Lyrics mode: a slim header with the cover of Greensleeves, Mira Vale, Harbour Lights, Desk speaker and the time, and the line To cast me off discourteously very large. On the right, Song mode: the cover large on the left with title, artist and progress, the lyrics on the right.">
@@ -177,7 +178,11 @@ timed to the album still fit.
 YouTube, matched on title, artist and the recording's length, since a radio edit, a live take and a remaster all differ. Lyrics
 timed to the video that plays win over ones timed to the album, and timed ones over untimed. On YouTube, lirik takes YouTube Music's
 own lyrics, then the captions a person made for the video in the language it is sung in; never the auto-generated ones, which
-mishear sung words. A small credit on every screen says where the lyrics came from and opens the record.
+mishear sung words.
+
+**One info card**, behind the small mark by the title on every screen (in the car a tap on the title opens it), says where the
+lyrics came from, whether lines and words are in time, what the song is about, and how a flag on it stands: waiting, being
+fixed, fixed, or given up on and why.
 
 **Lines that fit a screen.** Some lyrics come with a verse run together in one line, which fills a car's screen. lirik cuts a
 long line where a phrase ends (a comma, a bracket, a pause, a "but") and brings up each part when it is sung: at its first
@@ -197,7 +202,7 @@ enhanced LRC, from [`fix-lyrics`](fix-lyrics#word-by-word), which works them out
 
 For songs in a language you don't speak, lirik can show under each sung line its **translation**, **how to say it**
 (respelled for an English reader, or in IPA; a non-Latin script gets its romanization) and, where a translation loses
-something, a **note**: an idiom, a name, a reference. It also says what the song is about, who made it and whether it covers
+something, a **note**: an idiom, a name, a reference. The info card also says what the song is about, who made it and whether it covers
 another. One small translate button next to the lyric sizes turns each on, remembered per screen: on the player, the public
 page and the YouTube panel they show small under every line (on the video, the translation as a second line), on the car's
 screen one of them under the line sung now. The car's screen and the phone's stage have the button too, there a single tap

@@ -7,14 +7,14 @@ import { moved, shift } from './report.js'
  * lirik has its own for the video (given by hand, or its own lookup);
  * otherwise the extension's. The user's offset for the video (set in the
  * popup) moves either. flag is the user's open flag on the song's lyrics in
- * lirik, null without one. extras are what the user shows beside the
+ * lirik, null without one, and fix how its fix stands. extras are what the user shows beside the
  * lyrics (translation, reading, notes), extrasOn whether lirik can make
  * them; lirik's extras and word times of the extension's own lyrics are
  * carried over to them.
  */
 export function stageView({ s, r, local, offsetMs = 0, echo, lirik, overlay, looking = false, extras = {}, extrasOn = false }) {
   const fresh = echo?.trackId === s.videoId ? echo : null
-  const base = { videoId: s.videoId, site: s.site, ad: Boolean(s.ad), can: s.can ?? [], offsetMs, lirik, overlay, finding: looking, flag: null, extras, extrasOn }
+  const base = { videoId: s.videoId, site: s.site, ad: Boolean(s.ad), can: s.can ?? [], offsetMs, lirik, overlay, finding: looking, flag: null, fix: null, extras, extrasOn }
   const thumb = `https://i.ytimg.com/vi/${s.videoId}/hqdefault.jpg`
   if (!r?.song) {
     if (!looking || (s.site !== 'music' && s.category !== 'Music')) return null
@@ -35,6 +35,7 @@ export function stageView({ s, r, local, offsetMs = 0, echo, lirik, overlay, loo
     lyricsState: lyrics ? 'found' : looking || fresh?.lyricsState === 'looking' ? 'looking' : 'none',
     artColor: fresh?.artColor || null,
     flag: fresh?.lyricsFlag ?? null,
+    fix: fresh?.lyricsFix ?? null,
   }
 }
 

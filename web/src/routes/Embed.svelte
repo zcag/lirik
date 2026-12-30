@@ -79,7 +79,7 @@
   {#if owner === false}
     <a class="signin" href="/" target="_blank" rel="noopener"><Icon name="music" size={16} /> Open lirik to sign in</a>
   {:else if owner && player.loaded}
-    <PlayerCard flag={mayFlag ? (shared ? playerApi.flagShared(q.get('c') ?? '') : playerApi.flag) : undefined} open={shared ? NOW_PLAYING : `/${href('now')}`} {surface} size={q.get('size') === 'large' ? 'large' : 'compact'} />
+    <PlayerCard flag={mayFlag ? (shared ? playerApi.flagShared(q.get('c') ?? '') : playerApi.flag) : undefined} make={shared ? playerApi.makeExtrasShared(q.get('k') ?? '', q.get('c') ?? '') : playerApi.makeExtras} open={shared ? NOW_PLAYING : `/${href('now')}`} {surface} size={q.get('size') === 'large' ? 'large' : 'compact'} />
   {/if}
 </div>
 

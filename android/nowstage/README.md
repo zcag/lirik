@@ -9,7 +9,8 @@ on any Canvas. One renderer, two hosts:
   `fullWidth = false` it is a `MapWithContentTemplate` with the host's panel beside it. Tapping the art plays/pauses,
   tapping the lyrics switches the mode, tapping the flag flags the lyrics (`NowState.flagged`), tapping the translate
   button turns the line under the one sung on or off (`NowState.translated`; both drawn on the stage since Android Auto
-  hides the strip after a few seconds).
+  hides the strip after a few seconds). Tapping the title opens the info card (`NowState.info`) in place of the lyrics, in the
+  largest type that fits; tapping the card closes it.
 - **Phone** (`StageView`): the same stage as a View.
 
 The host app implements `NowSource`: its current `NowState` (track, lyrics with line times, up next, playing, position

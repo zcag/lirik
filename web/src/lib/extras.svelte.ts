@@ -60,14 +60,15 @@ export function subsOf(s: Playing, l: LyricLine): { reading?: string; translatio
 // askExtras asks lirik to make the extras of what s shows while any is on
 // and they are not there, and again every AGAIN while they still are not:
 // a restart loses the ones being made, and a request can fail. lirik makes
-// each set of words once and keeps it.
+// each set of words once and keeps it. wanted asks with none of them on, for
+// the song's story.
 const AGAIN = 20_000
 const askedAt = new Map<string, number>()
 export const asking = $state({ tick: 0, error: '' })
-export function askExtras(s: Playing | undefined, make: MakeExtras | undefined) {
+export function askExtras(s: Playing | undefined, make: MakeExtras | undefined, wanted = false) {
   void asking.tick
   const l = s?.lyrics
-  if (!s || !make || !anyWanted(s) || !l?.lines.length || l.instrumental) return
+  if (!s || !make || !(wanted || anyWanted(s)) || !l?.lines.length || l.instrumental) return
   if (l.extras && l.extras.state !== 'failed') return
   const k = `${s.key}|${s.track.title}|${l.lines.length}`
   const now = Date.now()

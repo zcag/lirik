@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import type { FlagLyrics } from '../api'
+  import type { FlagLyrics, MakeExtras } from '../api'
   import type { ArtColors } from '../artcolor'
   import Icon from '../common/Icon.svelte'
   import { artists, canDo, current, deviceIcon, lyricsFit, player, positionOf, ticking } from '../player.svelte'
@@ -9,6 +9,8 @@
   import Deck from './Deck.svelte'
   import Lyrics from './Lyrics.svelte'
   import LyricsFlag from './LyricsFlag.svelte'
+  import SongInfo from './SongInfo.svelte'
+  import SongInfoCard from './SongInfoCard.svelte'
   import Scrub from './Scrub.svelte'
   import Transport from './Transport.svelte'
 
@@ -18,12 +20,16 @@
   // on: its cover dark or light, or nothing (the page around it shows).
   // large is the full player's deck with the lyrics under it, for a tall
   // column. flag is how to flag the lyrics, absent where that is not
-  // allowed: in one tap, since a card has no room for the form.
-  let { open, flag, surface = 'dark', size = 'compact' }: { open: string; flag?: FlagLyrics; surface?: 'dark' | 'light' | 'none'; size?: 'compact' | 'large' } = $props()
+  // allowed: in one tap, since a card has no room for the form. make asks for
+  // the song's story, shown in the info card: in place of the lyrics when
+  // compact, since the frame has no room over them.
+  let { open, flag, make, surface = 'dark', size = 'compact' }: { open: string; flag?: FlagLyrics; make?: MakeExtras; surface?: 'dark' | 'light' | 'none'; size?: 'compact' | 'large' } = $props()
 
   const s = $derived(current())
+  const song = $derived(!!s && !['ad', 'talk', 'episode'].includes(s.track.kind ?? ''))
   let colors = $state<ArtColors>()
   let pos = $state(0)
+  let info = $state(false)
   const stop = ticking((now) => {
     const x = current()
     pos = x ? positionOf(x, now) : 0
@@ -45,10 +51,14 @@
   {#if s && flag && !['ad', 'talk'].includes(s.track.kind ?? '')}<LyricsFlag {s} send={flag} quick />{/if}
 {/snippet}
 
+{#snippet about()}
+  {#if s && song}<SongInfo {s} {make} />{/if}
+{/snippet}
+
 <article class="card media on-{surface} {size}" class:paused={s && !s.playing} style={paint} aria-label="Now playing">
   {#if surface !== 'none'}<Backdrop art={s?.art} bind:colors />{/if}
   {#if s && size === 'large'}
-    <Deck {s} {pos} {open} tail={flagIt} />
+    <Deck {s} {pos} {open} info={about} tail={flagIt} />
     {#if lyricsFit(s)}
       <section class="words" aria-label="Lyrics"><Lyrics {s} /></section>
     {/if}
@@ -73,10 +83,17 @@
           </p>
         {/if}
       </div>
-      <div class="tail">{@render flagIt()}</div>
+      <div class="tail">
+        {#if song}<SongInfo {s} shown={info} onopen={() => (info = !info)} />{/if}
+        {@render flagIt()}
+      </div>
     </header>
 
-    <section class="words" aria-label="Lyrics"><Lyrics {s} compact /></section>
+    {#if info && song}
+      <SongInfoCard {s} {make} />
+    {:else}
+      <section class="words" aria-label="Lyrics"><Lyrics {s} compact /></section>
+    {/if}
 
     <div class="foot">
       {#if s.track.durationMs}
@@ -221,6 +238,8 @@
     }
   }
   .tail {
+    display: flex;
+    align-items: center;
     flex: none;
     align-self: start;
     margin: -6px -8px 0 auto;

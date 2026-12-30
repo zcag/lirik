@@ -2,6 +2,7 @@
   import type { FlagLyrics, LyricsProblem, Playing } from '../api'
   import Icon from '../common/Icon.svelte'
   import { popover } from '../common/popover'
+  import { fixWords } from '../fix'
   import { fmtTime, positionOf } from '../player.svelte'
   import { toast, toastError } from '../ui.svelte'
 
@@ -26,6 +27,9 @@
   let busy = $state(false)
 
   const flag = $derived(s.lyricsFlag)
+  const failed = $derived(s.lyricsFix?.state === 'failed')
+  const fix = $derived(s.lyricsFix && s.lyricsFix.state !== 'fixed' ? fixWords(s.lyricsFix) : undefined)
+  const label = $derived(flag ? `Lyrics flagged: ${LABEL[flag.problem]}` : failed ? 'These lyrics could not be fixed. Flag them again' : 'Lyrics missing or wrong? Flag them')
 
   async function tap() {
     if (busy) return
@@ -83,15 +87,16 @@
     class:on={!!flag}
     aria-expanded={quick ? undefined : open}
     aria-pressed={quick ? !!flag : undefined}
-    aria-label={flag ? `Lyrics flagged: ${LABEL[flag.problem]}` : 'Flag the lyrics'}
-    title={flag ? `Flagged: ${LABEL[flag.problem]}` : 'Lyrics missing or wrong? Flag them'}
+    aria-label={label}
+    title={label}
     onclick={quick ? tap : toggle}
   >
-    <Icon name="flag" size={18} />
+    <Icon name={failed ? 'flagOff' : 'flag'} size={18} />
   </button>
   {#if open && box}
     <form class="card" use:popover={{ anchor: box, close: () => (open = false) }} aria-label="Flag the lyrics" onsubmit={submit}>
-      <p class="head">{flag ? 'Flagged' : "What's wrong with the lyrics?"}</p>
+      <p class="head">{fix?.head ?? (flag ? 'Flagged' : "What's wrong with the lyrics?")}</p>
+      {#if fix?.more}<p class="why">{fix.more}</p>{/if}
       <div class="problems" role="radiogroup" aria-label="Problem">
         {#each PROBLEMS as p (p.id)}
           <button type="button" role="radio" class="chip" aria-checked={problem === p.id} onclick={() => (problem = p.id)}>{p.label}</button>
@@ -102,10 +107,10 @@
         <label class="at"><input type="checkbox" bind:checked={mark} /> At {fmtTime(atMs)}</label>
       {/if}
       <div class="row">
-        {#if flag}
+        {#if flag || failed}
           <button type="button" class="btn" disabled={busy} onclick={clear}>Clear flag</button>
         {/if}
-        <button class="btn primary" disabled={busy}>{flag ? 'Update' : 'Flag'}</button>
+        <button class="btn primary" disabled={busy}>{flag ? 'Update' : failed ? 'Flag again' : 'Flag'}</button>
       </div>
       {#if flag}
         <p class="meta">Flagged {new Date(flag.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}{flag.by ? ` from ${flag.by}` : ''}</p>
@@ -137,6 +142,10 @@
   .head {
     margin: 0;
     font-weight: 650;
+  }
+  .why {
+    margin: -8px 0 0;
+    color: color-mix(in oklab, var(--on-media) 78%, transparent);
   }
   .problems {
     display: flex;
