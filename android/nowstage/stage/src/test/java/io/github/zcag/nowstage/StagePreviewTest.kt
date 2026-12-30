@@ -46,12 +46,12 @@ class StagePreviewTest {
             "Every word I never said", "Comes back around the bend",
         ).mapIndexed { i, s ->
             val parts = s.split(" ").filter(String::isNotEmpty)
-            LyricLine(i * 4000L, s, words = parts.mapIndexed { k, w ->
+            LyricLine(i * 4000L, s, sub = "The same line in the listener's language", words = parts.mapIndexed { k, w ->
                 LyricWord(i * 4000L + k * 500L, i * 4000L + k * 500L + 450, if (k < parts.lastIndex) "$w " else w)
             })
         }
         val t = Track("k", "Streetlight Song", "The Example Band", "Night Drive · Kitchen speaker", art = art(), durationMs = 214_000)
-        return NowState(t, Lyrics(lines, timed = true), emptyList(), playing = true, positionMs = 10_000, at = 0, flagged = false)
+        return NowState(t, Lyrics(lines, timed = true), emptyList(), playing = true, positionMs = 10_000, at = 0, flagged = false, translated = true)
     }
 
     @Test fun previews() {

@@ -21,6 +21,7 @@ import io.github.zcag.nowstage.Track
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
@@ -33,6 +34,7 @@ data class Session(
     val player: String, val device: String, val playing: Boolean, val positionMs: Long, val heardAt: Long,
     val can: Set<String>, val art: String, val lyrics: Lyrics?, val instrumental: Boolean, val lyricsState: String,
     val extrasState: String = "", val lineExtras: List<LineExtra> = emptyList(), val flagged: Boolean = false,
+    val language: String = "", val canExtras: Boolean = false,
 ) {
     fun position(now: Long = SystemClock.elapsedRealtime()) = if (playing) positionMs + (now - heardAt) else positionMs
 
@@ -42,16 +44,17 @@ data class Session(
             val v = JSONObject(json)
             val now = epochMillis(v.optString("now"))
             val list = v.optJSONArray("sessions") ?: JSONArray()
-            return List(list.length()) { parse(list.getJSONObject(it), now, heardAt) }
+            return List(list.length()) { parse(list.getJSONObject(it), now, heardAt, v.optBoolean("extras")) }
         }
 
-        private fun parse(o: JSONObject, serverNow: Long, heardAt: Long): Session {
+        private fun parse(o: JSONObject, serverNow: Long, heardAt: Long, makesExtras: Boolean): Session {
             val t = o.optJSONObject("track") ?: JSONObject()
             val playing = o.optBoolean("playing")
             val at = epochMillis(o.optString("at"))
             val pos = o.optLong("positionMs") + if (playing && at > 0 && serverNow > at) serverNow - at else 0
             val l = o.optJSONObject("lyrics")
             val lines = l?.optJSONArray("lines")?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
+            val extras = l?.optJSONObject("extras")
             val synced = l?.optBoolean("synced") == true
             val kind = t.optString("kind", "track")
             return Session(
@@ -64,9 +67,11 @@ data class Session(
                 },
                 l?.optBoolean("instrumental") == true,
                 o.optString("lyricsState"),
-                l?.optJSONObject("extras")?.optString("state").orEmpty(),
+                extras?.optString("state").orEmpty(),
                 lines.map { LineExtra(it.optString("translation"), it.optString("ipa"), it.optString("respell")) },
                 o.optJSONObject("lyricsFlag") != null,
+                extras?.optString("language").orEmpty(),
+                lines.isNotEmpty() && (makesExtras || extras != null),
             )
         }
 
@@ -166,11 +171,19 @@ object Playing {
         }
     }
 
-    private val askedExtras = mutableSetOf<String>()
+    private const val ASK_AGAIN_MS = 20_000L
+    private val askedExtras = mutableMapOf<String, Long>()
 
-    /** Asks lirik once per song to make the extras of what [s] shows; lirik keeps them for good. */
+    /**
+     * Asks lirik to make the extras of what [s] shows, and again every [ASK_AGAIN_MS] while they still are not there:
+     * a restart loses the ones being made, and a request can fail. lirik keeps them for good.
+     */
     fun makeExtras(s: Session) {
-        if (!askedExtras.add("${s.key}|${s.title}|${s.lyrics?.lines?.size}")) return
+        val k = "${s.key}|${s.title}|${s.lyrics?.lines?.size}"
+        val now = SystemClock.elapsedRealtime()
+        if (askedExtras[k]?.let { now - it < ASK_AGAIN_MS } == true) return
+        askedExtras[k] = now
+        main.postDelayed({ listeners.forEach { it() } }, ASK_AGAIN_MS)
         worker.execute {
             runCatching { Net.send(app, "/api/v1/lyrics/extras", JSONObject().put("session", s.key)) }.onFailure { Log.w(TAG, "extras: ${it.message}") }
         }
@@ -179,6 +192,23 @@ object Playing {
     private fun showNow(s: Session) {
         sessions = listOf(s) + sessions.drop(1)
         changed()
+    }
+
+    /** Turns the translation under the lyrics on or off, everywhere on this phone; [said] gets what to tell when it does not just show. */
+    fun toggleTranslation(c: Context, said: (String) -> Unit) {
+        val p = Prefs(c)
+        val picked = p.picked()
+        val on = !picked.optBoolean("translation")
+        p.extras = picked.put("translation", on).toString()
+        changed()
+        val s = current ?: return
+        when {
+            !on -> {}
+            s.extrasState == "failed" -> said("Could not translate this one")
+            s.extrasState != "ready" -> said("Translating, a moment…")
+            s.lineExtras.none { it.translation.isNotBlank() } -> said(
+                s.language.takeIf(String::isNotEmpty)?.let { "Already in ${Locale(it).getDisplayLanguage(Locale.ENGLISH)}" } ?: "Nothing to translate")
+        }
     }
 
     /** Flags what plays now in one tap, with no details, or clears its flag; [said] gets how it went, on the main thread. */
@@ -229,7 +259,11 @@ class LirikStage(private val c: Context) : NowSource {
 
     override fun observe(listener: (NowState) -> Unit) = Playing.listen(c) { listener(build()) }
 
-    override fun command(c: Command) = if (c == Command.TOGGLE_FLAG) Playing.toggleFlag(::say) else Playing.command(this.c, c)
+    override fun command(c: Command) = when (c) {
+        Command.TOGGLE_FLAG -> Playing.toggleFlag(::say)
+        Command.TOGGLE_TRANSLATION -> Playing.toggleTranslation(this.c, ::say)
+        else -> Playing.command(this.c, c)
+    }
 
     private fun say(text: String) =
         if (c is CarContext) CarToast.makeText(c, text, CarToast.LENGTH_SHORT).show() else Toast.makeText(c, text, Toast.LENGTH_SHORT).show()
@@ -253,13 +287,14 @@ class LirikStage(private val c: Context) : NowSource {
             durationMs = s.durationMs,
         )
         return NowState(track, withExtras(s), emptyList(), s.playing, s.positionMs, s.heardAt,
-            flagged = s.flagged.takeIf { s.kind != "ad" && s.kind != "talk" })
+            flagged = s.flagged.takeIf { s.kind != "ad" && s.kind != "talk" },
+            translated = Prefs(c).picked().optBoolean("translation").takeIf { s.canExtras && !s.instrumental })
     }
 
-    /** The lyrics with one extra under each line, as picked in the web app: the translation, else how to say it. */
+    /** The lyrics with one extra under each line, as picked here or in the web app: the translation, else how to say it. */
     private fun withExtras(s: Session): Lyrics? {
         val l = s.lyrics ?: return null
-        val p = runCatching { JSONObject(Prefs(c).extras ?: "{}") }.getOrDefault(JSONObject())
+        val p = Prefs(c).picked()
         val translation = p.optBoolean("translation")
         val reading = p.optString("reading", "off")
         if (!translation && reading == "off" && !p.optBoolean("notes")) return l

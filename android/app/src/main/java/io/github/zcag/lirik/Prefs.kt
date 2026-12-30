@@ -1,6 +1,7 @@
 package io.github.zcag.lirik
 
 import android.content.Context
+import org.json.JSONObject
 
 /** Where the lirik server is and how this phone talks to it: the owner token, and the report hook it posts to. */
 class Prefs(c: Context) {
@@ -22,10 +23,12 @@ class Prefs(c: Context) {
         get() = p.getString("secret", null)
         set(v) = p.edit().putString("secret", v).apply()
 
-    /** What the web app shows beside the lyrics ({"translation", "reading", "notes"}), for the stage and the car. */
+    /** What this phone shows beside the lyrics ({"translation", "reading", "notes"}): one choice for the web app, the stage and the car. */
     var extras: String?
         get() = p.getString("extras", null)
         set(v) = p.edit().putString("extras", v).apply()
+
+    fun picked() = runCatching { JSONObject(extras ?: "{}") }.getOrDefault(JSONObject())
 
     val ready get() = server != null && token != null
 }

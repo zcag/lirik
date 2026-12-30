@@ -19,6 +19,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.util.LruCache
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.PathParser
 import androidx.palette.graphics.Palette
 import kotlin.math.abs
 import kotlin.math.cos
@@ -34,7 +35,7 @@ import kotlin.math.sin
  * come soon (a scroll or fade in flight) or can wait.
  */
 class Stage {
-    enum class Hit { ART, LYRICS, FLAG }
+    enum class Hit { ART, LYRICS, FLAG, TRANSLATE }
 
     private var w = 1
     private var h = 1
@@ -51,6 +52,7 @@ class Stage {
     private val artRect = RectF()
     private val lyricRect = RectF()
     private val flagRect = RectF()
+    private val translateRect = RectF()
     private val layouts = LruCache<String, StaticLayout>(240)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val fadePaint = Paint()
@@ -120,6 +122,7 @@ class Stage {
 
     fun hit(x: Float, y: Float): Hit? = when {
         flagRect.contains(x, y) -> Hit.FLAG
+        translateRect.contains(x, y) -> Hit.TRANSLATE
         artRect.contains(x, y) -> Hit.ART
         lyricRect.contains(x, y) -> Hit.LYRICS
         else -> null
@@ -135,6 +138,7 @@ class Stage {
         background(c, now, ease)
 
         flagRect.setEmpty()
+        translateRect.setEmpty()
         val V = RectF(area)
         val wide = V.width() >= V.height() * 1.25f
         val t = state.track
@@ -188,8 +192,8 @@ class Stage {
         artRect.set(V.left + pad, V.top + pad * 0.8f, V.left + pad + hh, V.top + pad * 0.8f + hh)
         drawArt(c, t, artRect, alpha)
         val tx = artRect.right + pad * 0.6f
-        val right = V.right - pad - flag(c, V.right - pad, artRect.centerY(), hh * 0.9f, alpha)
-        val timeW = if (t.durationMs > 0) hh * 1.9f else 0f
+        val right = V.right - pad - buttons(c, V.right - pad, artRect.centerY(), hh * 0.9f, alpha)
+        val timeW = if (t.durationMs > 0 && right - tx > hh * 4.4f) hh * 1.9f else 0f
         val tw = right - tx - timeW
         val titleSize = hh * 0.36f
         val sub = listOf(t.artist, t.source).filter(String::isNotEmpty).joinToString("  ·  ")
@@ -198,9 +202,11 @@ class Stage {
         var y = artRect.centerY() - blockH / 2
         y = text(c, t.title, tx, y, tw, titleSize, BOLD, 1, Color.WHITE, alpha)
         if (sub.isNotEmpty()) text(c, sub, tx, y, tw, subSize, REGULAR, 1, 0xC8FFFFFF.toInt(), alpha)
-        if (t.durationMs > 0) {
+        if (timeW > 0) {
             text(c, clock(pos) + " / " + clock(t.durationMs), right - timeW, artRect.centerY() - subSize * 0.65f, timeW, subSize, MEDIUM, 1,
                 0xA0FFFFFF.toInt(), alpha, align = Layout.Alignment.ALIGN_OPPOSITE)
+        }
+        if (t.durationMs > 0) {
             bar(c, V.left + pad, artRect.bottom + pad * 0.6f, V.width() - 2 * pad, max(3f, density * 2.5f), pos, t.durationMs, alpha)
         }
         lyricRect.set(V.left + pad, artRect.bottom + pad * 1.1f, V.right - pad, V.bottom)
@@ -210,11 +216,11 @@ class Stage {
     private fun wideLayout(c: Canvas, V: RectF, t: Track, pos: Long, alpha: Int, dt: Float): Boolean {
         val pad = V.height() * 0.06f
         val leftW = min(V.height() * 0.64f, V.width() * 0.4f)
-        val art = min(leftW, V.height() * 0.44f)
+        val buttonSize = max(V.height() * 0.11f, density * 48f)
+        val art = min(leftW - if (state.flagged != null || state.translated != null) buttonSize * PITCH else 0f, V.height() * 0.44f)
         artRect.set(V.left + pad, V.top + pad, V.left + pad + art, V.top + pad + art)
         drawArt(c, t, artRect, alpha)
-        val flagSize = min(V.height() * 0.11f, leftW - art - pad * 0.4f)
-        flag(c, artRect.left + leftW, artRect.top + flagSize / 2, flagSize, alpha)
+        buttons(c, artRect.left + leftW, artRect.top + buttonSize / 2, buttonSize, alpha, stacked = true)
         var y = artRect.bottom + pad * 0.55f
         val tw = leftW
         y = text(c, t.title, artRect.left, y, tw, V.height() * 0.052f, BOLD, 2, Color.WHITE, alpha)
@@ -234,7 +240,9 @@ class Stage {
         artRect.set(V.left + pad, V.top + pad, V.left + pad + art, V.top + pad + art)
         drawArt(c, t, artRect, alpha)
         val tx = artRect.right + pad * 0.8f
-        val tw = V.right - pad - flag(c, V.right - pad, artRect.centerY(), art * 0.42f, alpha) - tx
+        val size = max(art * 0.42f, density * 48f)
+        val top0 = artRect.centerY() - if (state.flagged != null && state.translated != null) size * PITCH / 2 else 0f
+        val tw = V.right - pad - buttons(c, V.right - pad, top0, size, alpha, stacked = true) - tx
         var y = artRect.top + art * 0.06f
         y = text(c, t.title, tx, y, tw, art * 0.24f, BOLD, 2, Color.WHITE, alpha)
         if (t.artist.isNotEmpty()) y = text(c, t.artist, tx, y + art * 0.02f, tw, art * 0.16f, REGULAR, 1, 0xD0FFFFFF.toInt(), alpha)
@@ -292,30 +300,40 @@ class Stage {
     }
 
     /**
-     * The flag button, its right edge at [right], when the source takes flags; returns the width it took. Drawn here
-     * and not in the car's action strip, which hides after a few seconds, so it is always one tap away.
+     * The flag and translate buttons, those the source offers, the first's right edge at [right] and the next to its left,
+     * or under it when [stacked]; returns the width they took. Drawn here and not in the car's action strip, which hides
+     * after a few seconds, so each is always one tap away.
      */
-    private fun flag(c: Canvas, right: Float, cy: Float, size0: Float, alpha: Int): Float {
-        val on = state.flagged ?: return 0f
+    private fun buttons(c: Canvas, right: Float, cy: Float, size0: Float, alpha: Int, stacked: Boolean = false): Float {
         val size = max(size0, density * 48f)
-        val r = RectF(right - size, cy - size / 2, right, cy + size / 2)
-        flagRect.set(r)
-        flagRect.inset(-size * 0.15f, -size * 0.15f)
+        val offered = listOfNotNull(
+            state.flagged?.let { on -> flagRect to { r: RectF -> button(c, r, FLAG_ICON, on, alpha, filled = true) } },
+            state.translated?.let { on -> translateRect to { r: RectF -> button(c, r, TRANSLATE_ICON, on, alpha) } },
+        )
+        for ((i, b) in offered.withIndex()) {
+            val x = if (stacked) right else right - i * size * PITCH
+            val y = if (stacked) cy + i * size * PITCH else cy
+            val r = RectF(x - size, y - size / 2, x, y + size / 2)
+            b.first.set(r)
+            b.first.inset(-size * (PITCH - 1) / 2, -size * (PITCH - 1) / 2)
+            b.second(r)
+        }
+        return size * PITCH * if (stacked) min(1, offered.size) else offered.size
+    }
+
+    /** A round button with an icon of a 24 by 24 grid: lit in the accent while [on], its icon solid too if [filled]. */
+    private fun button(c: Canvas, r: RectF, icon: Path, on: Boolean, alpha: Int, filled: Boolean = false) {
         p.color = if (on) ColorUtils.setAlphaComponent(accent, alpha) else Color.argb((alpha * 0.12f).toInt(), 255, 255, 255)
         c.drawOval(r, p)
-        val u = size * 0.5f / 24
-        val shape = Path().apply {
-            moveTo(5f, 21f); lineTo(5f, 4f); lineTo(18f, 4f); lineTo(15.5f, 8.5f); lineTo(18f, 13f); lineTo(5f, 13f)
-            transform(Matrix().apply { setScale(u, u); postTranslate(r.centerX() - 11.5f * u, r.centerY() - 12.5f * u) })
-        }
+        val u = r.width() * 0.5f / 24
+        val shape = Path(icon).apply { transform(Matrix().apply { setScale(u, u); postTranslate(r.centerX() - 12 * u, r.centerY() - 12 * u) }) }
         p.color = if (on) Color.argb(alpha, 16, 16, 20) else Color.argb((alpha * 0.85f).toInt(), 255, 255, 255)
-        p.style = if (on) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
+        p.style = if (on && filled) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
         p.strokeWidth = 2.2f * u
         p.strokeCap = Paint.Cap.ROUND
         p.strokeJoin = Paint.Join.ROUND
         c.drawPath(shape, p)
         p.style = Paint.Style.FILL
-        return size * 1.2f
     }
 
     private fun progress(c: Canvas, x: Float, y: Float, width: Float, vh: Float, pos: Long, dur: Long, alpha: Int) {
@@ -545,6 +563,10 @@ class Stage {
         private const val SMALL = 0.66f
         private const val UNSUNG = 0.52f
         private const val SOFT = 0.25f
+        private const val PITCH = 1.2f
+        private val FLAG_ICON = PathParser.createPathFromPathData("M5.5 20.5V3.5H18.5L16 8L18.5 12.5H5.5")
+        private val TRANSLATE_ICON = PathParser.createPathFromPathData(
+            "M4 5h9M8.5 3v2M6 5c.6 3.2 2.8 5.8 6 7.5M11 5c-.6 3.4-3.2 6.4-7 8M12.5 21l4-10 4 10M14 17.5h5")
 
         fun paletteAccent(b: Bitmap): Int {
             val pal = Palette.from(b).maximumColorCount(16).generate()

@@ -4,11 +4,15 @@ import { load, save } from './local'
 export type Reading = 'off' | 'ipa' | 'respell'
 
 // extras is what this device shows beside the lyrics, remembered here:
-// nothing until it is turned on.
+// nothing until it is turned on. In the Android app the choice is the phone's,
+// shared with its stage and car screen, which can change it too.
+const native = (globalThis as { lirikNative?: { setExtras?: (json: string) => void; getExtras?: () => string | null } }).lirikNative
+const picked = () => JSON.parse(native?.getExtras?.() || 'null') as Partial<{ translation: boolean; reading: Reading; notes: boolean }> | null
 export const extras = $state({
   translation: load('extras.translation', false),
   reading: load<Reading>('extras.reading', 'off'),
   notes: load('extras.notes', false),
+  ...picked(),
 })
 
 export function setExtras(k: 'translation' | 'notes', on: boolean): void
@@ -19,10 +23,9 @@ export function setExtras(k: keyof typeof extras, v: boolean | Reading) {
   tellApp()
 }
 
-// The Android app's own stage and car screen follow what is picked here.
-const native = (globalThis as { lirikNative?: { setExtras?: (json: string) => void } }).lirikNative
 const tellApp = () => native?.setExtras?.(JSON.stringify(extras))
 tellApp()
+if (native?.getExtras) document.addEventListener('visibilitychange', () => document.hidden || Object.assign(extras, picked()))
 
 export const extrasWanted = () => extras.translation || extras.reading !== 'off' || extras.notes
 
