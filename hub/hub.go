@@ -271,7 +271,7 @@ func (h *Hub) playing(src store.Source, s now.Session) Playing {
 		p.Art, p.ArtColor = h.ArtPath+id, h.art.color[id]
 	}
 	p.Lyrics, p.LyricsState = h.lyricsOf(s.Track)
-	p.Lyrics = h.dressed(p.Lyrics)
+	p.Lyrics = h.dressed(p.Lyrics, s.Track)
 	p.LyricsFlag = h.lyr.flagFor(s.Track)
 	return p
 }

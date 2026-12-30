@@ -111,6 +111,14 @@ test("lirik's extras of the extension's own lyrics carry over to them by their w
   assert.equal(v.extrasOn, true)
 })
 
+test("a long line lirik cut in parts shows so, moved to the extension's own time for it", () => {
+  const local = { ...ours, lines: [{ at: 1500, text: 'one half, and the other' }, { at: 9000, text: 'next' }] }
+  const lines = [{ at: 1000, text: 'one half,' }, { at: 3000, text: 'and the other', cont: true, words: [{ at: 3000, end: 3400, text: 'and the other' }] }, { at: 9000, text: 'next' }]
+  const v = stageView({ s: tab, r: found, local, echo: { trackId: 'v1', lyrics: { synced: true, origin: 'player', lines } } })
+  assert.deepEqual(v.lyrics.lines.map(l => [l.at, l.text]), [[1500, 'one half,'], [3500, 'and the other'], [9000, 'next']])
+  assert.equal(v.lyrics.lines[1].words[0].at, 3500)
+})
+
 test('a video in a main language shows its translation only when asked for by hand', () => {
   const { translationOn, turned, subsOf } = globalThis.lirikExtras
   const line = { text: 'l', translation: 't', respell: 'r', main: true }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/zcag/lirik/extras"
 	"github.com/zcag/lirik/now"
@@ -131,5 +132,37 @@ func TestNoProviderMakesNothing(t *testing.T) {
 	}
 	if _, err := h.MakeExtras(ctx, Song{Session: v.Sessions[0].Key}); err == nil {
 		t.Fatal("made extras without a provider")
+	}
+}
+
+func TestPartsOfLongLinesAreAddedToExtrasKept(t *testing.T) {
+	var calls atomic.Int32
+	h := startWith(t, model(t, &calls))
+	ctx := context.Background()
+	track := now.Track{Title: "Paper Lanterns", Artists: []string{"The Night Shift"}, DurationMs: 48000}
+	const long = "I left the window open for the morning, and the morning never came"
+	l, err := h.SetLyrics(ctx, Given{Song: Song{Title: track.Title, Artist: track.Artists[0], DurationMs: track.DurationMs}, Text: "[00:02.00]" + long + "\n[00:09.00]Drifting"}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := extras.Key(l.Lines, "en")
+	had := &extras.Made{Song: now.Extras{Lang: "en", About: "Kept."}, Order: []string{long, "Drifting"}, Lines: map[string]now.LineExtras{long: {Lang: "fr", Translation: "whole"}, "Drifting": {Lang: "fr", Translation: "kept"}}}
+	if err := h.Store.PutExtras(ctx, k, track.Title, track.Artists[0], had, false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for range 200 {
+		if l, _, err = h.LyricsFor(ctx, track); err != nil {
+			t.Fatal(err)
+		}
+		if len(l.Lines) == 3 && l.Lines[1].Translation != "" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if l.Lines[1].Translation != "and the morning never came in English" || l.Lines[2].Translation != "kept" || l.Extras.About != "Kept." || calls.Load() != 1 {
+		t.Fatalf("%+v %+v, %d calls", l.Lines, l.Extras, calls.Load())
+	}
+	if songs, err := h.Store.ExtrasSongs(ctx); err != nil || len(songs) != 1 || songs[0].Key != k {
+		t.Fatalf("listed %+v %v", songs, err)
 	}
 }

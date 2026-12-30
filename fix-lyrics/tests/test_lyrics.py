@@ -19,6 +19,10 @@ class Reading(unittest.TestCase):
         got = L.lines_of('[ar:Somebody]\n[00:05.00][00:20.50]Again\n[00:01.00]<00:01.00>First <00:01.50>line\n')
         self.assertEqual(got, [(1.0, 'First line'), (5.0, 'Again'), (20.5, 'Again')])
 
+    def test_a_line_shown_in_parts_is_put_together(self):
+        self.assertEqual(L.whole([{'at': 1, 'text': 'one half,'}, {'at': 3, 'text': 'and the other', 'cont': True}, {'text': 'next'}]),
+                         [{'at': 1, 'text': 'one half, and the other'}, {'text': 'next'}])
+
     def test_plain(self):
         self.assertEqual(L.lines_of('One\nTwo [live]\n'), [(None, 'One'), (None, 'Two [live]')])
 

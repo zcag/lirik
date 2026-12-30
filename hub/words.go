@@ -32,12 +32,18 @@ type WordLine struct {
 // SetWords keeps word times for the lines the song shows now. They go with
 // those lines: other words or other times, and they no longer show.
 func (h *Hub) SetWords(ctx context.Context, g GivenWords) (*now.Lyrics, error) {
-	_, l, err := h.shownFor(ctx, g.Song)
+	t, l, err := h.shownFor(ctx, g.Song)
 	if err != nil {
 		return nil, err
 	}
 	if !l.Synced {
 		return nil, fmt.Errorf("%w: these lyrics are not synced", ErrInvalid)
+	}
+	h.mu.Lock()
+	parts := h.split(l).Lines
+	h.mu.Unlock()
+	if len(g.Lines) != len(l.Lines) && len(g.Lines) == len(parts) {
+		g.Lines = joinParts(parts, g.Lines)
 	}
 	w, err := fitLines(l.Lines, g)
 	if err != nil {
@@ -54,7 +60,7 @@ func (h *Hub) SetWords(ctx context.Context, g GivenWords) (*now.Lyrics, error) {
 	}
 	h.mu.Lock()
 	h.words.put(k, w)
-	l = h.dressed(l)
+	l = h.dressed(l, t)
 	h.mu.Unlock()
 	h.changed()
 	return l, nil
@@ -85,9 +91,30 @@ func fitLines(lines []now.Line, g GivenWords) (*store.Words, error) {
 	return w, nil
 }
 
-// dressed is l as it shows: with its words' times and its extras. The
-// caller holds h.mu.
-func (h *Hub) dressed(l *now.Lyrics) *now.Lyrics { return h.withExtras(h.withWords(l)) }
+// joinParts are the words given for parts of lines, as Split cut them, put
+// together a line each; a line with a part without words has none.
+func joinParts(parts []now.Line, given []WordLine) []WordLine {
+	var out []WordLine
+	for i, g := range given {
+		if !parts[i].Cont {
+			out = append(out, g)
+			continue
+		}
+		last := &out[len(out)-1]
+		if last.Words == nil || g.Words == nil {
+			last.Words = nil
+			continue
+		}
+		last.Words = slices.Concat(last.Words, g.Words)
+	}
+	return out
+}
+
+// dressed is l as it shows for t: with its words' times, its long lines
+// split and its extras. The caller holds h.mu.
+func (h *Hub) dressed(l *now.Lyrics, t now.Track) *now.Lyrics { return h.withExtras(h.split(l), t) }
+
+func (h *Hub) split(l *now.Lyrics) *now.Lyrics { return lyrics.Split(h.withWords(l)) }
 
 // withWords is l with the word times kept for its lines, on a copy: the
 // lyrics are shared. Lyrics that came with word times keep their own.

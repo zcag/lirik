@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/zcag/lirik/now"
@@ -55,5 +56,34 @@ func TestWordsGoWithTheirLines(t *testing.T) {
 	}
 	if _, err := h.SetWords(ctx, GivenWords{Song: song}); err != nil || shown().Lines[0].Words != nil {
 		t.Errorf("not dropped: %v", err)
+	}
+}
+
+func TestWordsOfALongLineAreGivenWholeOrInParts(t *testing.T) {
+	h := start(t)
+	ctx := context.Background()
+	song := Song{Title: "Paper Lanterns", Artist: "The Night Shift", DurationMs: 48000}
+	const text = "I left the window open for the morning, and the morning never came"
+	if _, err := h.SetLyrics(ctx, Given{Song: song, Text: "[00:02.00]" + text + "\n[00:09.00]Drifting"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	var words []now.Word
+	for i, w := range strings.Fields(text) {
+		words = append(words, now.Word{AtMs: 2000 + int64(i)*400, Text: w})
+	}
+	for _, lines := range [][]WordLine{
+		{{AtMs: 2000, Words: words}, {AtMs: 9000}},
+		{{AtMs: 2000, Words: words[:8]}, {AtMs: 5000, Words: words[8:]}, {AtMs: 9000}},
+	} {
+		l, err := h.SetWords(ctx, GivenWords{Song: song, Lines: lines})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(l.Lines) != 3 || !l.Lines[1].Cont || l.Lines[1].AtMs != 5200 || len(l.Lines[1].Words) != 5 {
+			t.Fatalf("shown %+v", l.Lines)
+		}
+	}
+	if own, _ := h.OwnLyrics(song); len(own.Lines) != 2 || own.Lines[0].Text != text {
+		t.Fatalf("kept %+v", own.Lines)
 	}
 }

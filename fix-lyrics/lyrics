@@ -167,10 +167,23 @@ def target(o):
     return {'title': o.title, 'durationMs': int(o.duration), **({'artist': o.artist} if o.artist else {}), **({'audioMs': int(o.audio)} if o.audio else {})}
 
 
+def whole(lines):
+    """The lines as the lyrics have them: lirik shows a long one in parts, those after the first marked cont."""
+    out = []
+    for l in lines or []:
+        if l.get('cont') and out:
+            out[-1]['text'] += ' ' + l['text']
+        else:
+            out.append({k: l[k] for k in ('at', 'text') if k in l})
+    return out
+
+
 def shown(t):
     if 'session' in t:
-        return next((s.get('lyrics') for s in lirik('/player')['sessions'] if s['key'] == t['session']), None)
-    return lirik('/lyrics?' + urllib.parse.urlencode(t)).get('lyrics')
+        l = next((s.get('lyrics') for s in lirik('/player')['sessions'] if s['key'] == t['session']), None)
+    else:
+        l = lirik('/lyrics?' + urllib.parse.urlencode(t)).get('lyrics')
+    return l and {**l, 'lines': whole(l.get('lines'))}
 
 
 def cmd_show(o):

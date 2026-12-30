@@ -179,6 +179,10 @@ timed to the video that plays win over ones timed to the album, and timed ones o
 own lyrics, then the captions a person made for the video in the language it is sung in; never the auto-generated ones, which
 mishear sung words. A small credit on every screen says where the lyrics came from and opens the record.
 
+**Lines that fit a screen.** Some lyrics come with a verse run together in one line, which fills a car's screen. lirik cuts a
+long line where a phrase ends (a comma, a bracket, a pause, a "but") and brings up each part when it is sung: at its first
+word where words are timed, else by its share of the line. The lyrics kept stay as they came.
+
 **Your lyrics.** Lyrics you give (from the API or an agent, LRC or plain lines) are kept for good, win over everything
 else and follow the song to every player that plays the same recording. The **Your lyrics** page lists them to search,
 read with their times, and drop.

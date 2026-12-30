@@ -65,6 +65,9 @@ type Line struct {
 	AtMs  int64  `json:"at"`
 	Text  string `json:"text"`
 	Words []Word `json:"words,omitempty"`
+	// Cont says the line goes on from the one before: a long line of the
+	// lyrics cut in parts, each with its own time.
+	Cont bool `json:"cont,omitempty"`
 	LineExtras
 }
 

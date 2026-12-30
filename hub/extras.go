@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/zcag/lirik/extras"
+	"github.com/zcag/lirik/lyrics"
 	"github.com/zcag/lirik/now"
 )
 
@@ -49,15 +50,23 @@ func (h *Hub) extrasLang() string {
 	return "en"
 }
 
-// withExtras is l with the extras of its words, when there are any or
-// they are being made; the caller holds h.mu. Extras not in memory are
-// read from the store, and shown once read.
-func (h *Hub) withExtras(l *now.Lyrics) *now.Lyrics {
+// extrasKey names the extras of l, split or not: how long lines are cut
+// can change, when their words get times, and the song keeps its extras.
+func (h *Hub) extrasKey(l *now.Lyrics) string {
+	return extras.Key(lyrics.Whole(l.Lines), h.extrasLang())
+}
+
+// withExtras is l, as split, with the extras of its words, when there are
+// any or they are being made; the caller holds h.mu. Extras not in memory
+// are read from the store, and shown once read; ones made before a line
+// was cut as it is now get its parts added.
+func (h *Hub) withExtras(l *now.Lyrics, t now.Track) *now.Lyrics {
 	if l == nil || len(l.Lines) == 0 {
 		return l
 	}
-	k := extras.Key(l.Lines, h.extrasLang())
+	k := h.extrasKey(l)
 	if m, ok := h.ext.made.get(k); ok && m != nil {
+		h.makeExtras(l, t)
 		s := m.Song
 		s.State = "ready"
 		return h.markMain(extras.Apply(l, m, s))
@@ -98,8 +107,8 @@ func (h *Hub) makeExtras(l *now.Lyrics, t now.Track) {
 	if h.Extras == nil || l == nil || len(l.Lines) == 0 {
 		return
 	}
-	k := extras.Key(l.Lines, h.extrasLang())
-	if m, _ := h.ext.made.get(k); m != nil || h.ext.making[k] {
+	k, lines := h.extrasKey(l), extras.Distinct(l.Lines)
+	if m, _ := h.ext.made.get(k); m != nil && m.Has(lines) || h.ext.making[k] {
 		return
 	}
 	if f, ok := h.ext.failed[k]; ok && time.Since(f.at) < extrasRetry {
@@ -107,7 +116,7 @@ func (h *Hub) makeExtras(l *now.Lyrics, t now.Track) {
 	}
 	h.ext.making[k] = true
 	go h.changed()
-	title, artist, lines := t.Title, strings.Join(t.Artists, ", "), extras.Distinct(l.Lines)
+	title, artist := t.Title, strings.Join(t.Artists, ", ")
 	go func() {
 		m, err := h.made(k, title, artist, lines)
 		h.mu.Lock()
@@ -127,8 +136,9 @@ func (h *Hub) makeExtras(l *now.Lyrics, t now.Track) {
 }
 
 func (h *Hub) made(k, title, artist string, lines []string) (*extras.Made, error) {
-	if m, _, err := h.Store.Extras(h.ctx, k); err != nil || m != nil {
-		return m, err
+	had, _, err := h.Store.Extras(h.ctx, k)
+	if err != nil || had != nil && had.Has(lines) {
+		return had, err
 	}
 	h.ext.slots <- struct{}{}
 	defer func() { <-h.ext.slots }()
@@ -141,7 +151,10 @@ func (h *Hub) made(k, title, artist string, lines []string) (*extras.Made, error
 	}
 	m.Song.At = t0.UTC().Truncate(time.Second)
 	h.Log.Info("extras made", "song", title, "lines", len(lines), "took", time.Since(t0).Round(time.Second))
-	return m, h.Store.PutExtras(h.ctx, k, title, artist, m, false, t0)
+	if had != nil {
+		m = had.With(m)
+	}
+	return m, h.Store.PutExtras(h.ctx, k, title, artist, m, m.Song.Own, t0)
 }
 
 // MakeExtras makes the extras of what shows for the song s names, and
@@ -156,8 +169,9 @@ func (h *Hub) MakeExtras(ctx context.Context, s Song) (*now.Lyrics, error) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	l = h.split(l)
 	h.makeExtras(l, t)
-	return h.withExtras(l), nil
+	return h.withExtras(l, t), nil
 }
 
 // shownFor is the song s names and the lyrics it shows, looked up when
@@ -190,7 +204,7 @@ func (h *Hub) makeSessionExtras(id int64, session, title string) {
 	for _, s := range h.held[id] {
 		if s.ID == session && s.Track.Title == title {
 			l, _ := h.lyricsOf(s.Track)
-			h.makeExtras(l, s.Track)
+			h.makeExtras(h.split(l), s.Track)
 		}
 	}
 }
@@ -211,7 +225,10 @@ func (h *Hub) SetExtras(ctx context.Context, g GivenExtras, by string) (*now.Lyr
 	if err != nil {
 		return nil, err
 	}
-	k := extras.Key(l.Lines, h.extrasLang())
+	h.mu.Lock()
+	l = h.split(l)
+	h.mu.Unlock()
+	k := h.extrasKey(l)
 	if g.Lines == nil {
 		if err := h.DropExtrasKey(ctx, k); err != nil {
 			return nil, err
@@ -241,7 +258,7 @@ func (h *Hub) SetExtras(ctx context.Context, g GivenExtras, by string) (*now.Lyr
 	h.mu.Lock()
 	h.ext.made.put(k, m)
 	delete(h.ext.failed, k)
-	l = h.withExtras(l)
+	l = h.withExtras(l, t)
 	h.mu.Unlock()
 	h.changed()
 	return l, nil

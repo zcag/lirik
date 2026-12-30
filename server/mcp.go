@@ -86,7 +86,7 @@ func (s *Server) mcpServer() *mcp.Server {
 			l, err := s.Hub.List(ctx, in.All)
 			return nil, listOut{l}, err
 		})
-	mcp.AddTool(m, &mcp.Tool{Name: "get_lyrics", Description: "The lyrics lirik shows for a song: the user's own, the player's, or a lookup, with where they came from."},
+	mcp.AddTool(m, &mcp.Tool{Name: "get_lyrics", Description: "The lyrics lirik shows for a song: the user's own, the player's, or a lookup, with where they came from. A long line comes in parts, each with its own time: a line with cont goes on from the one before, so join them before giving the lyrics back."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in lyricsIn) (*mcp.CallToolResult, lyricsOut, error) {
 			t := now.Track{Title: in.Title, DurationMs: in.DurationMs, AudioMs: in.AudioMs}
 			if in.Artist != "" {

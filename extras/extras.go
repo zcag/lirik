@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -44,8 +45,8 @@ type Made struct {
 	Order []string                  `json:"order,omitempty"`
 }
 
-// Key names the extras of these words in this language: a re-timing keeps
-// them, a changed word makes new ones.
+// Key names the extras of these words, in the lines the lyrics have, in
+// this language: a re-timing keeps them, a changed word makes new ones.
 func Key(lines []now.Line, lang string) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "v%d\n%s\n", Version, lang)
@@ -68,6 +69,25 @@ func Distinct(lines []now.Line) []string {
 			out = append(out, t)
 		}
 	}
+	return out
+}
+
+// Has says whether m has every one of these lines.
+func (m *Made) Has(lines []string) bool {
+	for _, t := range lines {
+		if _, ok := m.Lines[t]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// With is m with what more, made later for the same words cut in other
+// lines, adds. The lines m has stay as they were, and what it says about
+// the song.
+func (m *Made) With(more *Made) *Made {
+	out := &Made{Song: m.Song, Lines: maps.Clone(more.Lines), Order: more.Order}
+	maps.Copy(out.Lines, m.Lines)
 	return out
 }
 

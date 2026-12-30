@@ -41,6 +41,8 @@ own credentials, below.
   `none` or `looking`. An instrumental has `instrumental: true` and no lines.
 - A line has `words` when their times are known: `[{"at": 2100, "end": 2500, "text": "Paper "}, ...]`, the line's `text` cut up
   (put together they are the text, spaces and all), each with when it starts and ends. `lyrics.wordsBy` says what timed them.
+- A long line comes in parts, cut where a phrase ends, each a line with its own time; those after its first have `cont: true`.
+  Joined with spaces they are the line as the lyrics have it.
 - `lyricsFlag` is the song's open entry on the lyrics list.
 - `extras` (top level) is true when lirik can make translations and readings ([Extras](#extras)); `lyrics.extras` and the
   extra fields on each line are there once they are asked for.
@@ -91,7 +93,8 @@ and its `title`, `artist` and `durationMs`.
            {"at": 7000}]}
 ```
 
-Name the song as for `PUT /api/v1/lyrics`. `lines` has exactly one entry per line shown, in order, with that line's own `at`
+Name the song as for `PUT /api/v1/lyrics`. `lines` has exactly one entry per line, in order: per line shown, or with the parts of
+a long line (`cont`) put together, which is better, since the parts' own times are estimates until words are timed. Each has its line's `at`
 (another time is refused with 409: the lyrics have changed). The words of a line must spell it, spaces aside; `end` is
 optional. A line without `words` keeps its even sweep. The times are kept for exactly these lines: when the song shows other
 words or other line times they no longer show, and they are back if those lines are. Lyrics that came with word times keep
@@ -101,7 +104,7 @@ their own. `DELETE /api/v1/lyrics/words` with the song drops them.
 
 With a provider set up (`--extras-url`, below), lirik makes what goes beside a song's words, once per set of words, when a
 screen asks for it: one call to the model for the whole song, kept for good. A re-timing keeps them; changed words make new
-ones on the next ask.
+ones on the next ask. The parts of a long line have their own; ones made before a line was cut are added to when it next shows.
 
 ```json
 "lyrics": {"synced": true,

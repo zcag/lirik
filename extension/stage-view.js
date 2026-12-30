@@ -38,17 +38,21 @@ export function stageView({ s, r, local, offsetMs = 0, echo, lirik, overlay, loo
   }
 }
 
-/** The extension's lyrics with what lirik adds to them: extras by a line's words, word times line for line. */
+/**
+ * The extension's lyrics with what lirik adds to them: extras by a line's words, and where lirik shows the same lines, its
+ * long ones cut in parts (cont) and their words timed, each line moved with the extension's own time for it.
+ */
 function withAdded(local, echoed) {
   if (!local || !echoed) return local
-  const same = local.synced && echoed.lines.length === local.lines.length && local.lines.every((l, i) => l.text.trim() === echoed.lines[i].text.trim())
-  const timed = same && echoed.lines.some(l => l.words)
-  if (!echoed.extras && !timed) return local
-  const by = new Map(echoed.lines.map(({ at, text, words, ...x }) => [text.trim(), x]))
-  const added = (l, i) => ({
-    ...(echoed.extras && by.get(l.text.trim())),
-    ...l,
-    ...(timed && echoed.lines[i].words && { words: moved(echoed.lines[i], l.at - echoed.lines[i].at).words }),
-  })
-  return { ...local, ...(echoed.extras && { extras: echoed.extras }), lines: local.lines.map(added) }
+  const extras = echoed.extras && { extras: echoed.extras }
+  const whole = []
+  for (const l of echoed.lines) (l.cont && whole.length ? whole.at(-1) : whole[whole.push([]) - 1]).push(l)
+  const same = (parts, l) => spaced(parts.map(p => p.text).join(' ')) === spaced(l.text)
+  if (local.synced && whole.length === local.lines.length && local.lines.every((l, i) => same(whole[i], l)))
+    return { ...local, ...extras, lines: whole.flatMap((parts, i) => parts.map(p => moved(p, local.lines[i].at - parts[0].at))) }
+  if (!extras) return local
+  const by = new Map(echoed.lines.map(({ at, text, words, cont, ...x }) => [text.trim(), x]))
+  return { ...local, ...extras, lines: local.lines.map(l => ({ ...by.get(l.text.trim()), ...l })) }
 }
+
+const spaced = text => text.trim().split(/\s+/).join(' ')

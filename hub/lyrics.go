@@ -256,11 +256,11 @@ func (h *Hub) LyricsFor(ctx context.Context, t now.Track) (*now.Lyrics, string, 
 	h.mu.Lock()
 	if l := h.lyr.ownFor(t); l != nil {
 		defer h.mu.Unlock()
-		return h.dressed(l), "found", nil
+		return h.dressed(l, t), "found", nil
 	}
 	if l, ok := h.lyr.found.get(k); ok {
 		defer h.mu.Unlock()
-		return h.dressed(l), state(l), nil
+		return h.dressed(l, t), state(l), nil
 	}
 	look := h.lookLyrics(k, t)
 	h.mu.Unlock()
@@ -276,7 +276,7 @@ func (h *Hub) LyricsFor(ctx context.Context, t now.Track) (*now.Lyrics, string, 
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.dressed(look.lyrics), state(look.lyrics), nil
+	return h.dressed(look.lyrics, t), state(look.lyrics), nil
 }
 
 func state(l *now.Lyrics) string {
