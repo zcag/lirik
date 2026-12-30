@@ -138,11 +138,11 @@ func (c *Client) recordingLyrics(ctx context.Context, q lyrics.Query) (*now.Lyri
 	return plain, nil
 }
 
-// sameSong tells whether a is the song q names; a title no artist was read
-// from has to name both.
+// sameSong tells whether a, of q's length, is the song q names, whose title
+// may hold more in brackets; a title no artist was read from has to name both.
 func sameSong(a Audio, q lyrics.Query) bool {
 	if q.Artist != "" {
-		return SameTitle(a.Title, q.Title) && slices.ContainsFunc(a.Artists, func(x string) bool { return SameArtist([]string{q.Artist}, x) })
+		return (SameTitle(a.Title, q.Title) || SameTitle(a.Title, aside.ReplaceAllString(q.Title, ""))) && slices.ContainsFunc(a.Artists, func(x string) bool { return SameArtist([]string{q.Artist}, x) })
 	}
 	t := fold(q.Title)
 	return within(fold(lyrics.Clean(a.Title)), t) && slices.ContainsFunc(a.Artists, func(x string) bool { return within(fold(x), t) })
@@ -299,6 +299,7 @@ var (
 	noteMarks = regexp.MustCompile(`[♩♪♫♬]+`)
 	wholeSide = regexp.MustCompile(`^(\s*(\[[^\]]*\]|\([^)]*\))\s*)+$`)
 	unspaced  = regexp.MustCompile(`[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}]`)
+	aside     = regexp.MustCompile(`\([^)]*\)|\[[^\]]*\]`)
 	brackets  = regexp.MustCompile(`\[[^\]]*\]`)
 )
 

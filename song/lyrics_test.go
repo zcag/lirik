@@ -147,6 +147,7 @@ func TestSameSong(t *testing.T) {
 	}{
 		{lyrics.Query{Title: "The Song", Artist: "One, Two"}, true},
 		{lyrics.Query{Title: "The Song", Artist: "Three"}, false},
+		{lyrics.Query{Title: "THE SONG (FIRST LINE OF IT)", Artist: "One"}, true},
 		{lyrics.Query{Title: "One - The Song"}, true},
 		{lyrics.Query{Title: "The Song"}, false},
 	} {
