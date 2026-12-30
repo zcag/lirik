@@ -742,14 +742,16 @@ def names_of(*said):
 
 
 def records(names):
-    """LRCLIB's records for any of names, one for each different set of words."""
+    """LRCLIB's records for any of names, one for each different set of words, with the stamps they have for each length."""
     out = {}
     for q in names:
         for r in lrclib('/search?' + urllib.parse.urlencode({'q': q})) or []:
-            text = r['syncedLyrics'] or r['plainLyrics'] or ''
-            lines = [w for _, w in lines_of(text) if tokens(w) and not re.fullmatch(r'\s*[\[(][^\])]*[\])]\s*', w)]
-            if lines:
-                out.setdefault(tuple(t for l in lines for t in tokens(l)), {'source': 'LRCLIB', 'url': f"{LRCLIB}/get/{r['id']}", 'record': f"#{r['id']} ({r['artistName']}, {r['trackName']})", 'lines': lines})
+            rows = [(t, w) for t, w in lines_of(r['syncedLyrics'] or r['plainLyrics'] or '') if tokens(w) and not re.fullmatch(r'\s*[\[(][^\])]*[\])]\s*', w)]
+            if rows:
+                rec = out.setdefault(tuple(t for _, w in rows for t in tokens(w)), {'source': 'LRCLIB', 'url': f"{LRCLIB}/get/{r['id']}",
+                    'record': f"#{r['id']} ({r['artistName']}, {r['trackName']})", 'lines': [w for _, w in rows], 'timed': {}})
+                if r['syncedLyrics'] and r['duration'] and len(rec['lines']) == len(rows):
+                    rec['timed'].setdefault(round(r['duration'], 1), [t for t, _ in rows])
     return list(out.values())
 
 
@@ -834,23 +836,27 @@ def laid(lines, sung, hw, length):
     return [(round(t, 2), w, round(share, 2)) for t, w, share in out]
 
 
-def unknown(sung, hw):
-    """The longest run of heard words no line has, give or take a chance match: (how many, from which second)."""
-    have, best, run, since, known = {b for _, p in sung for _, b in p}, (0, 0.0), 0, 0.0, 0
-    for k, w in enumerate(hw):
+def unknown(lines, sung, hw):
+    """The longest run of heard words no line has, give or take a chance match: [from, to] in seconds, when it is long enough
+    for a missing verse. Before a first line and after a last one it is talk."""
+    have = {b for _, p in sung for _, b in p}
+    first = sung[0][1][0][1] if sung[0][0] == 0 else 0
+    last = sung[-1][1][-1][1] if sung[-1][0] == len(lines) - 1 else len(hw)
+    best, run, known = [], [], 0
+    for k in range(first, min(last + 1, len(hw))):
         if k in have:
             known += 1
-            run = run if known < 3 else 0
+            run = run if known < 3 else []
         else:
-            since = since if run else w['start']
-            run, known = run + 1, 0
-            best = max(best, (run, since))
-    return best
+            run, known = [*run, hw[k]], 0
+            best = max(best, run, key=len)
+    return [best[0]['start'], best[-1]['end']] if len(best) >= MISSING else None
 
 
 def fitted(wav, found, langs=None):
     """The record of found that wav sings, in the order it does: its rows, source, url, record, known (the share of the
-    heard words the lines have) and sung (the share of the lines' words heard); with why when it does not do."""
+    heard words the lines have), sung (the share of the lines' words heard) and missing (where Whisper heard a verse the
+    lines do not have, which it also does over music: see that somebody sings there); with why when it does not do."""
     def laid_out(r, *lyrics):
         sung, hw = order(r['lines'], heard_words(wav, langs or langs_of(r['lines']), *lyrics))
         hits = sum(len(p) for _, p in sung)
@@ -865,9 +871,7 @@ def fitted(wav, found, langs=None):
         got = {**r, 'known': round(known, 2), 'sung': round(share, 2)}
         if known < LEAST_KNOWN * 0.6 or share < LEAST_SUNG:
             return {**got, 'why': 'the words found are of another song'}
-        got |= {'gap': unknown(sung, hw), 'rows': laid(r['lines'], sung, hw, duration(wav))}
-        if got['gap'][0] >= MISSING:
-            return {**got, 'why': f"it sings something the words found do not have, at {clock(int(got['gap'][1] * 1000))}"}
+        got |= {'missing': unknown(r['lines'], sung, hw), 'rows': laid(r['lines'], sung, hw, duration(wav))}
         return got if known >= LEAST_KNOWN else {**got, 'why': 'too little of what is heard is in the words found'}
 
     heard = heard_words(wav, langs or [None])
@@ -892,6 +896,8 @@ def cmd_fit(o, wav, *names):
     if 'why' in got:
         sys.exit(f"{got['why']} ({about or 'nothing found'})")
     print(lrc([(t, w) for t, w, _ in got['rows']]))
+    if got['missing']:
+        about += f"\nwords no line has are heard at {clock(int(got['missing'][0] * 1000))}: a verse is missing, or Whisper made them up over music (voice says)"
     print(about, file=sys.stderr)
 
 

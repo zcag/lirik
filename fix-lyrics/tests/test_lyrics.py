@@ -150,7 +150,12 @@ class Fitting(unittest.TestCase):
         v = self.VERSES
         extra = ['Concrete towers hum at midnight', 'Taxi radios are crying loudly', 'Someone dances by the window', 'All the neon signs are dying']
         got = self.fit([v], sung(v[:3] + extra + v[3:], range(5, 55, 5)))
-        self.assertIn('at 0:20', got['why'])
+        self.assertEqual(int(got['missing'][0]), 20)
+
+    def test_talk_after_the_last_line_is_no_missing_verse(self):
+        talk = ['Thank you all for coming tonight', 'It is so good to be here again', 'We have one more for you later']
+        got = self.fit([self.VERSES], sung(self.VERSES + talk, range(5, 50, 5)))
+        self.assertIsNone(got['missing'])
 
 
 if __name__ == '__main__':

@@ -7,8 +7,9 @@ somewhere between. The vocal stem (htdemucs) and the full mix are each read by a
 acoustic model (torchaudio's MMS_FA, one model for every language, words romanized by uroman), and the whole lyric is
 laid over each by one Viterbi path in which a line's letters may only fall between its own stamp and the next line's,
 give or take SLACK. No text is ever recognised, added or changed. A line gets words only when both readings put
-every word at the same place; see judge(). "near" is where the stem alone puts a line, for
-one that got no words, and "voiced" how many seconds somebody sings from there to the next line.
+every word at the same place; see judge(). "near" is where the stem alone puts a line,
+for one that got no words, "voiced" how many seconds somebody sings from there to the next line, and "voice" for each
+second of the song how much of it somebody sings.
 """
 import json, re, subprocess, sys, unicodedata
 from functools import lru_cache
@@ -163,7 +164,8 @@ def judge(lines, stem, mix, db, texts):
     off = float(np.median(first)) if first else 0.0
     skip = ('no words' if not sung else f'only {share:.0%} of the lines fit the audio' if share < LEAST_SHARE or len(first) < min(LEAST_LINES, sung) else
             f'the lines run {off:.1f} s early' if off > EARLY else f'the lines run {-off:.1f} s late' if off < LATE else None)
-    return {'by': VERSION, 'share': round(share, 3), 'offset': round(off, 2), 'skip': skip, 'lines': out}
+    voice = [round(float((db[f:f + FPS] > QUIET_DB).mean()), 1) for f in range(0, len(db), FPS)]
+    return {'by': VERSION, 'voice': voice, 'share': round(share, 3), 'offset': round(off, 2), 'skip': skip, 'lines': out}
 
 
 def ending(word, until, db):
