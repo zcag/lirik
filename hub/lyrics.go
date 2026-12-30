@@ -121,13 +121,17 @@ func (l *lyricsState) flagFor(t now.Track) *now.Flag {
 }
 
 // lyricsOf is what shows for t, with its state; the caller holds h.mu.
-// The user's own win, then the player's, then a lookup's.
+// The user's own win, then the player's, then a lookup's; but a lookup's
+// timed ones win over a player's untimed.
 func (h *Hub) lyricsOf(t now.Track) (*now.Lyrics, string) {
 	l := h.lyr.ownFor(t)
 	if l == nil && t.Lyrics != nil {
 		c := *t.Lyrics
 		c.Origin = "player"
 		l = &c
+		if found, _ := h.lyr.found.get(lyricsKey(t)); untimed(l) && found != nil && found.Synced {
+			l = found
+		}
 	}
 	if l != nil {
 		if len(l.Lines) == 0 && !l.Instrumental {
@@ -144,6 +148,8 @@ func (h *Hub) lyricsOf(t now.Track) (*now.Lyrics, string) {
 	}
 	return nil, "looking"
 }
+
+func untimed(l *now.Lyrics) bool { return !l.Synced && !l.Instrumental && len(l.Lines) > 0 }
 
 // lookLyrics starts the lookup of t's lyrics, or joins the one under way;
 // the caller holds h.mu.
@@ -183,9 +189,10 @@ func (h *Hub) lyricsFor(ctx context.Context, key string, t now.Track) (*now.Lyri
 	}
 	cctx, cancel := context.WithTimeout(ctx, lyricsTimeout)
 	defer cancel()
-	found, err := h.Lyrics.Find(cctx, query(t))
-	if errors.Is(err, lyrics.ErrNotFound) {
-		found, err = nil, nil
+	found, err := h.find(cctx, t)
+	if errors.Is(err, errUnsure) {
+		h.Log.Warn("lyrics lookup on YouTube failed", "song", t.Title, "err", err)
+		return cmp.Or(found, l), nil
 	}
 	if err != nil {
 		if ok {
@@ -198,6 +205,30 @@ func (h *Hub) lyricsFor(ctx context.Context, key string, t now.Track) (*now.Lyri
 		found.Origin, found.At = "lookup", t0.UTC().Truncate(time.Second)
 	}
 	return found, h.Store.PutLyrics(ctx, key, found, t0)
+}
+
+// errUnsure is a lookup that did not get all its answers, so what it found
+// is not worth keeping.
+var errUnsure = errors.New("not every source answered")
+
+// find looks t's lyrics up: LRCLIB's timed ones, YouTube's timed ones, then
+// either's untimed ones; nil when neither has any.
+func (h *Hub) find(ctx context.Context, t now.Track) (*now.Lyrics, error) {
+	l, err := h.Lyrics.Find(ctx, query(t))
+	if err != nil && !errors.Is(err, lyrics.ErrNotFound) {
+		return nil, err
+	}
+	if h.YouTube == nil || l != nil && (l.Synced || l.Instrumental) {
+		return l, nil
+	}
+	yt, err := h.YouTube.Lyrics(ctx, query(t), t.Link)
+	switch {
+	case err != nil && !errors.Is(err, lyrics.ErrNotFound):
+		return l, fmt.Errorf("%w: %w", errUnsure, err)
+	case yt != nil && (l == nil || yt.Synced):
+		return yt, nil
+	}
+	return l, nil
 }
 
 // LyricsFor finds the lyrics of any track the way the player does, with

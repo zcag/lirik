@@ -10,7 +10,8 @@ list, `./lyrics now` has the names and lengths of what plays, and `--title`, `--
 ## Rules
 
 1. **Words come from a real source, never from you and never from Whisper.** You remember lyrics wrongly, and Whisper
-   mishears them. Use LRCLIB, the artist's own page or video description, the booklet, or a lyrics site. What Whisper hears
+   mishears them. Use LRCLIB, captions a person made for the video, the artist's own page or video description, the booklet, or a lyrics
+   site. YouTube's auto-generated captions are the same as Whisper: heard, not a source. What Whisper hears
    only finds times and settles which verses were sung. No source, no lyrics. Do not chase single words
    either: where a good source and Whisper disagree on one, keep the source's.
 2. **The recording that plays decides.** A cover, a live take or an edit drops verses, repeats choruses and runs at its own
@@ -44,7 +45,9 @@ nearest length first. The same recording is on the artist's own or "Topic" chann
 **3. Find the words.** `./lyrics search TITLE ARTIST`, then `./lyrics get RECORD --plain > work/ID/words.txt`. The search
 is literal: when it finds nothing, try the title alone, the original artist of a cover, the remixer of a remix. Prefer the
 record whose length is nearest the recording's. If it is synced and within 2 s, take it with its stamps (without `--plain`)
-to `work/ID/words.lrc`: it may already fit. Not on LRCLIB: search the web. Leave out headers like `[Chorus]`, credits and
+to `work/ID/words.lrc`: it may already fit. Not on LRCLIB: `./lyrics captions LINK > work/ID/words.lrc` gives the captions a
+person made for the video in the language it is sung in, already timed to it (read them: they may be a translation or hold
+talk). Then search the web. Leave out headers like `[Chorus]`, credits and
 "(x2)"; write repeats out as they are sung.
 
 **4. Get the sound.** `./lyrics audio LINK work/ID/rec.wav`. If a site refuses, the tool says so: do not try to get around it.

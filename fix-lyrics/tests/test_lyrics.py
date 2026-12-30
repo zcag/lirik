@@ -25,6 +25,11 @@ class Reading(unittest.TestCase):
     def test_stamps_never_round_to_sixty_seconds(self):
         self.assertEqual(L.lrc([(59.999, 'a'), (61.234, 'b')]), '[01:00.00]a\n[01:01.23]b')
 
+    def test_captions(self):
+        got = L.cues({'events': [{'tStartMs': 0, 'segs': [{'utf8': '[Music]'}]}, {'tStartMs': 900, 'segs': [{'utf8': '(applause)'}]}, {'tStartMs': 950},
+                                 {'tStartMs': 1500, 'segs': [{'utf8': '♪ Paper lanterns\n'}, {'utf8': 'on the water (water) ♪'}]}]})
+        self.assertEqual(got, [(1.5, 'Paper lanterns on the water (water)')])
+
     def test_words_in_any_script(self):
         self.assertEqual(L.tokens("Işıklar söndü, ça va?"), ['isiklar', 'sondu', 'ca', 'va'])
         self.assertEqual(L.tokens('Ой у лузі'), ['ои', 'у', 'лузі'])

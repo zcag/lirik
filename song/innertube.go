@@ -14,11 +14,15 @@ import (
 	"time"
 )
 
-type innerClient struct{ name, version string }
+// innerClient is one of YouTube's own apps. Only the Android ones are given
+// a video's captions and lyrics with their times.
+type innerClient struct{ name, version, agent string }
 
 var (
-	web   = innerClient{"WEB", "2.20241126.01.00"}
-	music = innerClient{"WEB_REMIX", "1.20241127.01.00"}
+	web          = innerClient{"WEB", "2.20241126.01.00", ""}
+	music        = innerClient{"WEB_REMIX", "1.20241127.01.00", ""}
+	android      = innerClient{"ANDROID", "20.10.38", "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"}
+	androidMusic = innerClient{"ANDROID_MUSIC", "7.21.50", "com.google.android.apps.youtube.music/7.21.50 (Linux; U; Android 11) gzip"}
 )
 
 const songsOnly = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
@@ -36,20 +40,31 @@ func NewClient() *Client {
 }
 
 func (c *Client) call(ctx context.Context, host string, cl innerClient, endpoint string, body map[string]any) (any, error) {
-	body["context"] = map[string]any{"client": map[string]any{"clientName": cl.name, "clientVersion": cl.version, "hl": "en", "gl": "US"}}
+	app := map[string]any{"clientName": cl.name, "clientVersion": cl.version, "hl": "en", "gl": "US"}
+	if cl.agent != "" {
+		app["androidSdkVersion"] = 30
+	}
+	body["context"] = map[string]any{"client": app}
 	b, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/youtubei/v1/"+endpoint+"?prettyPrint=false", bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	return c.read(req, cl, endpoint)
+}
+
+func (c *Client) read(req *http.Request, cl innerClient, what string) (any, error) {
+	if cl.agent != "" {
+		req.Header.Set("User-Agent", cl.agent)
+	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("youtube %s answered %s", endpoint, res.Status)
+		return nil, fmt.Errorf("youtube %s answered %s", what, res.Status)
 	}
 	var out any
 	return out, json.NewDecoder(res.Body).Decode(&out)

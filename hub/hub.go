@@ -17,6 +17,7 @@ import (
 	"github.com/zcag/lirik/extras"
 	"github.com/zcag/lirik/lyrics"
 	"github.com/zcag/lirik/now"
+	"github.com/zcag/lirik/song"
 	"github.com/zcag/lirik/store"
 )
 
@@ -63,6 +64,9 @@ type Hub struct {
 	// ArtHTTP fetches covers; by default only from public addresses.
 	ArtHTTP *http.Client
 	Lyrics  lyrics.Client
+	// YouTube is asked for lyrics LRCLIB does not have in time; nil asks
+	// only LRCLIB.
+	YouTube *song.Client
 	// Extras makes translations, readings and notes of lyrics; nil makes
 	// none, though extras given through the API still show.
 	Extras *extras.Maker
@@ -173,7 +177,7 @@ func (h *Hub) report(id int64, sessions []now.Session) {
 		h.held[id] = sessions
 	}
 	for _, s := range sessions {
-		if s.Track.Lyrics == nil && s.Track.Title != "" && s.Track.Sung() {
+		if (s.Track.Lyrics == nil || untimed(s.Track.Lyrics)) && s.Track.Title != "" && s.Track.Sung() {
 			if k := lyricsKey(s.Track); !h.lyr.found.has(k) {
 				h.lookLyrics(k, s.Track)
 			}

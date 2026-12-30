@@ -21,6 +21,7 @@ import (
 	"github.com/zcag/lirik/extras"
 	"github.com/zcag/lirik/hub"
 	"github.com/zcag/lirik/server"
+	"github.com/zcag/lirik/song"
 	_ "github.com/zcag/lirik/source/demo"
 	_ "github.com/zcag/lirik/source/hook"
 	_ "github.com/zcag/lirik/source/spotify"
@@ -173,7 +174,7 @@ func serve(ctx context.Context, st *store.Store, addr, public string, trust, pro
 	if toks, err := st.Tokens(ctx); err == nil && len(toks) == 0 && len(trust) == 0 {
 		log.Info("no tokens yet: make one with `lirik token NAME` and sign in to the web app with it")
 	}
-	h := &hub.Hub{Store: st, Log: log, PublicURL: public, Extras: ex}
+	h := &hub.Hub{Store: st, Log: log, PublicURL: public, Extras: ex, YouTube: song.NewClient()}
 	if err := h.Start(ctx); err != nil {
 		return err
 	}

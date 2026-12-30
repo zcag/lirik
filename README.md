@@ -42,7 +42,7 @@ flowchart LR
   end
   subgraph lirik [lirik: one binary, one SQLite file]
     id[Which song is this?]
-    ly[Lyrics: yours, the player's, LRCLIB]
+    ly[Lyrics: yours, the player's, LRCLIB, YouTube]
     hi[History of every play]
   end
   subgraph screens [Screens]
@@ -173,10 +173,11 @@ video, the music card in the description, an auto-generated "Provided to YouTube
 title. Videos that are not songs show nothing. A video of a song carries the length of the song's own recording, so lyrics
 timed to the album still fit.
 
-**The right lyrics.** For each song, in order: lyrics you gave it, the player's own, or [LRCLIB](https://lrclib.net),
-matched on title, artist and the recording's length, since a radio edit, a live take and a remaster all differ. Lyrics
-timed to the video that plays win over ones timed to the album. A small credit on every screen says where the lyrics came
-from and opens the record.
+**The right lyrics.** For each song, in order: lyrics you gave it, the player's own, [LRCLIB](https://lrclib.net), or
+YouTube, matched on title, artist and the recording's length, since a radio edit, a live take and a remaster all differ. Lyrics
+timed to the video that plays win over ones timed to the album, and timed ones over untimed. On YouTube, lirik takes YouTube Music's
+own lyrics, then the captions a person made for the video in the language it is sung in; never the auto-generated ones, which
+mishear sung words. A small credit on every screen says where the lyrics came from and opens the record.
 
 **Your lyrics.** Lyrics you give (from the API or an agent, LRC or plain lines) are kept for good, win over everything
 else and follow the song to every player that plays the same recording. The **Your lyrics** page lists them to search,

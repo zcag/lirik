@@ -12,6 +12,8 @@ The list
 The words
   search QUERY                LRCLIB's records for QUERY: id, title, artist, length, synced or plain
   get ID [--plain]            one LRCLIB record as LRC, or as plain lines
+  captions URL [LANG]         a video's captions made by a person, as LRC: a source when LANG is the language it is sung in,
+                              which they are by default. Never those YouTube heard itself: they mishear like Whisper
   show TARGET [--info]        the lyrics lirik shows for a song, as LRC (their source on stderr)
 
 The recording
@@ -259,6 +261,28 @@ def cmd_info(o, url):
         if v.get(k):
             print(f'{k}: {v[k]}')
     print(f"\n{v.get('description') or ''}")
+
+
+def cmd_captions(o, url, lang=None):
+    v = json.loads(yt_dlp('-J', url))
+    made = {k: f for k, f in (v.get('subtitles') or {}).items() if k != 'live_chat'}
+    heard = next((k[:-5] for k in v.get('automatic_captions') or {} if k.endswith('-orig')), None)
+    print(f"made by a person: {', '.join(made) or 'none'}; sung in: {heard or 'unknown'}", file=sys.stderr)
+    base = lambda k: k.lower().split('-')[0]
+    track = lang if lang in made else next((k for k in made if base(k) == base(lang or heard or '-')), None)
+    if not track:
+        sys.exit('no captions a person made in the language sung' if made and not lang else 'no such captions')
+    print(lrc(cues(http(next(f['url'] for f in made[track] if f['ext'] == 'json3')))))
+
+
+def cues(captions):
+    """(second, words) of each caption, without notes, sound descriptions and the marks around sung ones."""
+    out = []
+    for e in captions.get('events', []):
+        text = ' '.join(re.sub(r'\[[^\]]*\]|[♩♪♫♬]+', ' ', ''.join(s.get('utf8', '') for s in e.get('segs', []))).split())
+        if text and not re.fullmatch(r'(\([^)]*\)\s*)+', text):
+            out.append((e.get('tStartMs', 0) / 1000, text))
+    return out
 
 
 def to_wav(src, out):
@@ -751,7 +775,7 @@ class Options:
         self.langs = self.lang.split(',') if self.lang else None
 
 
-ARGS = {'list': (0, 0), 'resolve': (2, 99), 'now': (0, 0), 'search': (1, 99), 'get': (1, 1), 'show': (0, 0), 'find': (0, 99), 'info': (1, 1), 'audio': (2, 2), 'hear': (1, 3),
+ARGS = {'list': (0, 0), 'resolve': (2, 99), 'now': (0, 0), 'search': (1, 99), 'get': (1, 1), 'show': (0, 0), 'find': (0, 99), 'info': (1, 1), 'captions': (1, 2), 'audio': (2, 2), 'hear': (1, 3),
         'voice': (1, 1), 'align': (2, 2), 'check': (2, 2), 'set': (1, 1), 'clear': (0, 0), 'words': (1, 1), 'doctor': (0, 0)}
 
 

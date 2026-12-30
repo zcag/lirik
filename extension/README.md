@@ -33,8 +33,8 @@ looks the video up anew, keeping what it found on show until the new answer come
   album, the album's length and a square cover.
 - **Lyrics** (`lyrics.js`): LRCLIB by title and artist, then a free search. A record must name the same song and
   artist; one timed to the video itself (its length within 2 s of the video's) wins, then one timed to the album,
-  then the closest within 15 s, synced before plain. Without one, YouTube Music's own lyrics, untimed (it gives
-  timings only to signed-in apps). Lyrics always go with the report, so lirik does not look them up again; LRCLIB's
+  then the closest within 15 s, synced before plain. Without one, YouTube Music's own lyrics, untimed. Lyrics
+  always go with the report, so lirik looks for others only when they are untimed; LRCLIB's
   name their record (`url`, `record`) and the length they matched (`match`), which Now playing shows in its credit.
 - **On the page** (`stage.js`, `stage.css`, `stage-view.js`): the answer to every report carries each tab as
   lirik shows it (its lyrics, the user's own given in lirik winning over the extension's, and the

@@ -48,7 +48,7 @@ Or one song: `claude "fix the lyrics of what is playing"`. Any agent that can ru
 ```mermaid
 flowchart LR
   list[An entry on<br/>the list] --> which[Which song is it?<br/><i>title, description</i>]
-  which --> words[Real words<br/><i>LRCLIB, the web</i>]
+  which --> words[Real words<br/><i>LRCLIB, captions, the web</i>]
   which --> sound[The recording<br/><i>that you played</i>]
   sound --> hear[What is heard,<br/>word by word<br/><i>Whisper</i>]
   words --> align{{align}}
@@ -136,6 +136,7 @@ The tool is an ordinary command. A song by hand:
 |---|---|
 | `list` `now` `show` `set` `clear` `resolve` | lirik: the list, what plays, the lyrics a song has, giving and dropping them |
 | `search` `get` | LRCLIB |
+| `captions` | the captions a person made for a YouTube video, already timed |
 | `find` `info` `audio` | a song's videos, a video's title and description, its sound |
 | `hear` `voice` | what Whisper hears and when; when anybody sings at all |
 | `align` `check` | time the lines, then judge every one |
