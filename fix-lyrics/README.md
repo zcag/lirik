@@ -140,6 +140,7 @@ The tool is an ordinary command. A song by hand:
 | `find` `info` `audio` | a song's videos, a video's title and description, its sound |
 | `hear` `voice` | what Whisper hears and when; when anybody sings at all |
 | `align` `check` | time the lines, then judge every one |
+| `fit` | the words, their order and their times in one go: which of LRCLIB's records the recording sings, or why none |
 | `words` | when each word is sung |
 
 `./lyrics` prints them all with their options. It has no dependencies of its own: uv fetches the models' libraries when a

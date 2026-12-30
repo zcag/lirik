@@ -44,6 +44,15 @@ func TestAFlagSaysHowItsFixingStands(t *testing.T) {
 	}
 	set(now.Fix{State: now.Working})
 	is("taken up", now.Working, true)
+	set(now.Fix{State: now.Waiting, Step: now.BySession, Why: "the words found are of another song"})
+	is("left to a session", now.Waiting, true)
+	set(now.Fix{State: now.Working})
+	if _, fix := shown(); fix.Step != now.BySession {
+		t.Fatalf("worked on by a session: %+v", fix)
+	}
+	if err := h.SetFix(ctx, f.ID, now.Fix{State: now.Waiting, Step: "someone"}, "queue"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown step: %v", err)
+	}
 	if err := h.SetFix(ctx, f.ID, now.Fix{State: now.Failed}, "queue"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("failed without why: %v", err)
 	}
@@ -62,7 +71,7 @@ func TestAFlagSaysHowItsFixingStands(t *testing.T) {
 		t.Fatalf("flagged again: %+v %v", g, err)
 	}
 	is("flagged again", now.Waiting, true)
-	if _, fix := shown(); fix.Why != "" || fix.RetryAt != nil {
+	if _, fix := shown(); fix.Why != "" || fix.RetryAt != nil || fix.Step != now.ByQueue {
 		t.Fatalf("flagged again: %+v", fix)
 	}
 	if _, err := h.SetLyrics(ctx, Given{Song: Song{Session: p.Key, Title: p.Track.Title}, Text: "[00:01.00]Mine"}, "queue"); err != nil {

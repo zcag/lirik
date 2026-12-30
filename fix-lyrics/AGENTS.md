@@ -52,6 +52,10 @@ talk). Then search the web. Leave out headers like `[Chorus]`, credits and
 
 **4. Get the sound.** `./lyrics audio LINK work/ID/rec.wav`. If a site refuses, the tool says so: do not try to get around it.
 
+**4b. Or let the tool try both at once.** `./lyrics fit work/ID/rec.wav "TITLE" "ARTIST" "VIDEO TITLE" > work/ID/song.lrc` searches
+LRCLIB under each of the names, picks the record this recording sings, and puts its lines in the order and at the times they are
+sung. It says why when no record will do. Check what it gives like any other (step 6).
+
 **5. Time it.** `./lyrics align work/ID/rec.wav work/ID/words.txt > work/ID/song.lrc`. A synced record that may already fit
 goes to step 6 first; align it only if it does not.
 
@@ -87,7 +91,8 @@ any line it is not sure of. "The lines run early" means your stamps are off for 
 
 **10. Nothing to give?** `./lyrics resolve ID WHY`: "instrumental" only after `hear` over the whole recording found no
 singing (never from the title; a lone "Thank you" every so often is Whisper on music, not singing), "no lyrics published" after LRCLIB and the web both came up empty. If only plain words could
-be had and timing failed, give the plain lines: they still show.
+be had and timing failed, give the plain lines: they still show. When there is singing but you cannot get its words, do not close it:
+`./lyrics state ID failed WHY` leaves it open, shows whoever flagged it that it was not fixed and why, and lets it be tried again.
 
 ## Many songs
 

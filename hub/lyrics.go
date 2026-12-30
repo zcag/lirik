@@ -62,7 +62,7 @@ func (h *Hub) startLyrics(ctx context.Context) error {
 	h.lyr = lyricsState{found: newRecent[*now.Lyrics](lyricsInMemory), own: own, open: open, listed: map[string]bool{}, looking: map[string]*lookup{}}
 	for _, f := range all {
 		h.lyr.listed[flagSong(f)] = true
-		if f.ResolvedAt != nil && f.Fix != nil {
+		if f.ResolvedAt != nil && f.By != "lirik" && f.Fix != nil {
 			h.lyr.fixed = append(h.lyr.fixed, f)
 		}
 	}
@@ -126,10 +126,11 @@ func (l *lyricsState) flagFor(t now.Track) *now.Flag {
 }
 
 // fixFor is the user's flag on t's lyrics while it waits or is worked on,
-// and how the fixing stands. One that failed is no flag any more, so no
-// player shows it as under way and flagging it again is a new start.
+// and how the fixing stands; a song only lirik listed has neither. One that
+// failed is no flag any more, so no player shows it as under way and
+// flagging it again is a new start.
 func (l *lyricsState) fixFor(t now.Track) (*now.Flag, *now.Fix) {
-	if f := l.flagFor(t); f != nil && f.Fix != nil {
+	if f := l.flagFor(t); f != nil && f.By != "lirik" && f.Fix != nil {
 		if f.Fix.State == now.Failed {
 			return nil, f.Fix
 		}
@@ -528,9 +529,7 @@ func (h *Hub) flag(ctx context.Context, t now.Track, player, problem, note strin
 		return f, err
 	}
 	f.ID = id
-	if by != "lirik" {
-		f.Fix = &now.Fix{State: now.Waiting, At: f.At}
-	}
+	f.Fix = &now.Fix{State: now.Waiting, Step: now.ByQueue, At: f.At}
 	if err := h.Store.PutFix(ctx, id, f.Fix); err != nil {
 		return f, err
 	}
@@ -590,11 +589,14 @@ func (h *Hub) resolveFits(ctx context.Context, t now.Track, by, resolution strin
 }
 
 // SetFix says how the fixing of the open entry id stands; Fixed closes it,
-// with Why as how. It is for whoever does the fixing.
+// with Why as how. Without a Step it stays with who has it. It is for
+// whoever does the fixing.
 func (h *Hub) SetFix(ctx context.Context, id int64, fix now.Fix, by string) error {
 	switch {
 	case !slices.Contains([]string{now.Waiting, now.Working, now.Failed, now.Fixed}, fix.State):
 		return fmt.Errorf("%w: state is waiting, working, failed or fixed", ErrInvalid)
+	case fix.Step != "" && fix.Step != now.ByQueue && fix.Step != now.BySession:
+		return fmt.Errorf("%w: step is queue or session", ErrInvalid)
 	case fix.State == now.Failed && strings.TrimSpace(fix.Why) == "":
 		return fmt.Errorf("%w: failed needs why", ErrInvalid)
 	case len(fix.Why) > noteMax:
@@ -606,6 +608,9 @@ func (h *Hub) SetFix(ctx context.Context, id int64, fix now.Fix, by string) erro
 	if i >= 0 && fix.State != now.Fixed {
 		if was := h.lyr.open[i].Fix; was != nil && was.State == fix.State {
 			fix.At = was.At
+		}
+		if was := h.lyr.open[i].Fix; was != nil {
+			fix.Step = cmp.Or(fix.Step, was.Step)
 		}
 		h.lyr.open[i].Fix = &fix
 	}
@@ -646,7 +651,7 @@ func (h *Hub) close(ctx context.Context, by, resolution string, fixed bool, ids 
 		return true
 	})
 	for _, f := range closed {
-		if f.Fix != nil {
+		if f.Fix != nil && f.By != "lirik" {
 			h.lyr.fixed = append([]now.Flag{f}, h.lyr.fixed...)
 		}
 	}

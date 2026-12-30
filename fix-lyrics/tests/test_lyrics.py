@@ -108,5 +108,50 @@ class Checking(unittest.TestCase):
         self.assertEqual([f[4] for f in got], ['LOW', ''])
 
 
+class Fitting(unittest.TestCase):
+    VERSES = ['Paper lanterns on the water', 'Drifting where the river bends', 'Tell the baker keep it burning', 'Seven candles for my friends',
+              'Morning finds an empty harbour', 'Nobody is rowing home']
+
+    def fit(self, found, heard, length=60):
+        was = L.heard_words, L.duration
+        L.heard_words, L.duration = (lambda *a: heard), (lambda wav: length)
+        try:
+            return L.fitted('rec.wav', [{'record': str(k), 'lines': lines} for k, lines in enumerate(found)], ['en'])
+        finally:
+            L.heard_words, L.duration = was
+
+    def test_names_to_search(self):
+        got = L.names_of('"Paper Lanterns" (Live) | A Porch Cover', 'The Rowers')
+        self.assertIn('Paper Lanterns', got)
+        self.assertIn('A Porch Cover', got)
+        self.assertNotIn('The Rowers', got)
+
+    def test_verses_are_left_out_and_repeated_as_sung(self):
+        v = self.VERSES
+        sings = [v[0], v[1], v[4], v[5], v[0], v[1]]
+        got = self.fit([v], sung(sings, [5, 7.2, 9.4, 11.6, 13.8, 16], 0.35), 18)
+        self.assertNotIn('why', got)
+        self.assertEqual([r[1] for r in got['rows']], sings)
+
+    def test_a_line_whisper_missed_is_put_back_where_it_has_time(self):
+        v = self.VERSES
+        got = self.fit([v], sung([v[0], v[1], v[2], v[4], v[5]], [5, 9, 13, 21, 25]))
+        self.assertEqual([(r[1], r[2]) for r in got['rows']][3], (v[3], 0.0))
+
+    def test_another_song_does_not_do(self):
+        other = ['Concrete towers hum at midnight', 'Taxi radios are crying', 'Someone dances by the window', 'All the neon signs are dying']
+        self.assertIn('why', self.fit([other], sung(self.VERSES, range(5, 35, 5))))
+
+    def test_the_right_record_is_picked(self):
+        other = ['Concrete towers hum at midnight', 'Taxi radios are crying', 'Someone dances by the window', 'All the neon signs are dying']
+        self.assertEqual(self.fit([other, self.VERSES], sung(self.VERSES, range(5, 35, 5)))['record'], '1')
+
+    def test_a_verse_no_line_has_is_told(self):
+        v = self.VERSES
+        extra = ['Concrete towers hum at midnight', 'Taxi radios are crying loudly', 'Someone dances by the window', 'All the neon signs are dying']
+        got = self.fit([v], sung(v[:3] + extra + v[3:], range(5, 55, 5)))
+        self.assertIn('at 0:20', got['why'])
+
+
 if __name__ == '__main__':
     unittest.main()

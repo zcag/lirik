@@ -206,19 +206,25 @@ const (
 	Other   = "other"
 )
 
-// How the fixing of a song the user flagged stands.
+// How the fixing of a song on the lyrics list stands, and who has it: the
+// queue that tries every song first, then a session for what the queue could
+// not do.
 const (
 	Waiting = "waiting"
 	Working = "working"
 	Failed  = "failed"
 	Fixed   = "fixed"
+
+	ByQueue   = "queue"
+	BySession = "session"
 )
 
-// Fix is how the fixing of a flagged song stands, and since when. Why is
-// what stopped it: always there when it failed, sometimes while it waits.
+// Fix is how the fixing of a listed song stands, and since when. Why is what
+// stopped it: always there when it failed, sometimes while it waits.
 // RetryAt is when a failed one is tried again without being asked.
 type Fix struct {
 	State   string     `json:"state"`
+	Step    string     `json:"step,omitempty"`
 	Why     string     `json:"why,omitempty"`
 	At      time.Time  `json:"at"`
 	RetryAt *time.Time `json:"retryAt,omitempty"`
@@ -228,8 +234,7 @@ type Fix struct {
 // of the problems above. By is who put it there: the user, or "lirik" for a
 // song played a while that had none. Shown is what the lyrics were then,
 // without their lines; AtMs where in the track, when given. ResolvedAt is
-// nil while it is open. Fix is nil for a song only lirik put there, and for
-// one closed with nothing fixed.
+// nil while it is open. Fix is nil for one closed with nothing fixed.
 type Flag struct {
 	ID         int64      `json:"id"`
 	Title      string     `json:"title"`

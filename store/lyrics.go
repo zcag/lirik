@@ -115,7 +115,7 @@ func dropOwn(ctx context.Context, t *sql.Tx, keys []string) error {
 	return nil
 }
 
-const listCols = `id, title, artist, album, duration_ms, audio_ms, link, player, problem, note, at_ms, shown, by, at, resolved_at, resolved_by, resolution, fix_state, fix_why, fix_at, retry_at`
+const listCols = `id, title, artist, album, duration_ms, audio_ms, link, player, problem, note, at_ms, shown, by, at, resolved_at, resolved_by, resolution, fix_state, fix_step, fix_why, fix_at, retry_at`
 
 // List is the lyrics list, open entries only unless all, newest first.
 func (s *Store) List(ctx context.Context, all bool) ([]now.Flag, error) {
@@ -136,7 +136,7 @@ func (s *Store) List(ctx context.Context, all bool) ([]now.Flag, error) {
 		var shown sql.NullString
 		var at int64
 		if err := rows.Scan(&f.ID, &f.Title, &f.Artist, &f.Album, &f.DurationMs, &f.AudioMs, &f.Link, &f.Player, &f.Problem, &f.Note,
-			&atMs, &shown, &f.By, &at, &resolved, &f.ResolvedBy, &f.Resolution, &fix.State, &fix.Why, &fixAt, &retryAt); err != nil {
+			&atMs, &shown, &f.By, &at, &resolved, &f.ResolvedBy, &f.Resolution, &fix.State, &fix.Step, &fix.Why, &fixAt, &retryAt); err != nil {
 			return nil, err
 		}
 		if atMs.Valid {
@@ -190,7 +190,7 @@ func (s *Store) PutFix(ctx context.Context, id int64, f *now.Fix) error {
 	if f.RetryAt != nil {
 		retry = ms(*f.RetryAt)
 	}
-	_, err := s.w.ExecContext(ctx, `UPDATE lyrics_list SET fix_state = ?, fix_why = ?, fix_at = ?, retry_at = ? WHERE id = ?`, f.State, f.Why, at, retry, id)
+	_, err := s.w.ExecContext(ctx, `UPDATE lyrics_list SET fix_state = ?, fix_step = ?, fix_why = ?, fix_at = ?, retry_at = ? WHERE id = ?`, f.State, f.Step, f.Why, at, retry, id)
 	return err
 }
 
