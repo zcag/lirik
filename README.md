@@ -210,6 +210,10 @@ lirik serve --extras-url https://api.openai.com/v1 --extras-model "$MODEL" --ext
 lirik serve --extras-url http://localhost:11434/v1 --extras-model qwen3:30b   # Ollama on this machine
 ```
 
+**Main languages.** On the Settings page, pick the languages you need no translation of. Songs in them (and their lines in
+other songs) then show no translation or pronunciation by themselves, on any screen; the translate button still shows them for the one
+song playing. None are set to begin with.
+
 A small local model translates passably but is often wrong on how to say a line; a mid-size hosted model gets both right.
 
 ## A lyrics list your agents can work through

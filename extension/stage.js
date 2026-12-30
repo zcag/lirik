@@ -1,6 +1,7 @@
 (() => {
   for (const old of document.querySelectorAll('[data-lirik-stage]')) old.remove()
   const { lineStarts, sungAt } = globalThis.lirikLines
+  const { translationOn, turned, subsOf } = globalThis.lirikExtras
   const LEAD = 250
   const HOLD = 3500
   const PREVIEW = 3000
@@ -163,7 +164,9 @@
   const extrasbox = $('.extrasbox')
   const prefs = () => view?.extras ?? {}
   const setPrefs = next => ask({ type: 'extras', extras: { ...prefs(), ...next } })
-  for (const c of extrasbox.querySelectorAll('[data-x]')) c.onclick = () => setPrefs({ [c.dataset.x]: !prefs()[c.dataset.x] })
+  for (const c of extrasbox.querySelectorAll('[data-x]')) {
+    c.onclick = () => setPrefs(c.dataset.x === 'translation' ? turned(view, !translationOn(view)) : { [c.dataset.x]: !prefs()[c.dataset.x] })
+  }
   for (const c of extrasbox.querySelectorAll('[data-reading]')) c.onclick = () => setPrefs({ reading: c.dataset.reading })
   $('.extras-toggle').onclick = () => {
     extrasbox.hidden = !extrasbox.hidden
@@ -178,8 +181,9 @@
     }
   })()
   function showExtras(v) {
-    const p = v.extras ?? {}
-    const on = Boolean(p.translation || (p.reading && p.reading !== 'off') || p.notes)
+    const p = { ...v.extras, translation: translationOn(v) }
+    const main = v.lyrics?.extras?.main
+    const on = Boolean(p.translation || (p.reading && p.reading !== 'off' && !main) || p.notes)
     const t = $('.extras-toggle')
     t.hidden = v.ad || !(v.extrasOn || v.lyrics?.extras)
     t.classList.toggle('on', on)
@@ -194,6 +198,7 @@
       : x.state === 'making' ? ['Making them for this song, a moment…']
       : x.state === 'failed' ? [`Couldn't make them: ${x.error ?? ''}`]
       : [
+          main && `${langName(x.language)} is one of your main languages: its songs show no translation or pronunciation unless you turn the translation on for one.`,
           [(x.languages?.length ? x.languages : [x.language]).filter(Boolean).map(langName).join(', '), x.mood, ...(x.themes ?? [])].filter(Boolean).join(' · '),
           x.title && `“${x.title}”`, x.about, x.background,
           x.original && `Of ${x.original.title}${x.original.artist ? ` by ${x.original.artist}` : ''}${x.original.note ? `: ${x.original.note}` : ''}`,
@@ -201,11 +206,9 @@
         ]
     song.replaceChildren(...rows.filter(Boolean).map(r => text('p', '', r)))
   }
-  const readingOf = (x, p) => (p.reading === 'ipa' ? x.ipa : p.reading === 'respell' ? x.respell : '')
   const ovExtra = x => {
-    const p = view?.extras ?? {}
-    if (view?.lyrics?.extras?.state !== 'ready') return ''
-    return (p.translation && x.translation) || readingOf(x, p) || ''
+    const { translation, reading } = view ? subsOf(view, x) : {}
+    return translation || reading || ''
   }
   const sendFlag = async flag => {
     for (const b of flagbox.querySelectorAll('.row button')) b.disabled = true
@@ -409,8 +412,8 @@
   function subs(v, x) {
     const p = v.extras ?? {}
     if (v.lyrics?.extras?.state !== 'ready') return []
-    const r = readingOf(x, p)
-    return [r && ['rd', r], p.translation && x.translation && ['tr', x.translation], p.notes && x.note && ['nt', x.note]].filter(Boolean)
+    const { translation: t, reading: r } = subsOf(v, x)
+    return [r && ['rd', r], t && ['tr', t], p.notes && x.note && ['nt', x.note]].filter(Boolean)
   }
 
   function follow(i, instant = false) {

@@ -60,7 +60,7 @@ func (h *Hub) withExtras(l *now.Lyrics) *now.Lyrics {
 	if m, ok := h.ext.made.get(k); ok && m != nil {
 		s := m.Song
 		s.State = "ready"
-		return extras.Apply(l, m, s)
+		return h.markMain(extras.Apply(l, m, s))
 	}
 	if h.ext.making[k] {
 		return extras.Apply(l, nil, now.Extras{State: "making", Lang: h.extrasLang()})

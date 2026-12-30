@@ -25,8 +25,8 @@ import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
-/** One line's extras from lirik: the line translated, and how to say it. */
-data class LineExtra(val translation: String, val ipa: String, val respell: String)
+/** One line's extras from lirik: the line translated, how to say it, and whether it is in one of the owner's main languages. */
+data class LineExtra(val translation: String, val ipa: String, val respell: String, val main: Boolean)
 
 /** One player session from lirik's player view (hub.Playing), its position taken at [heardAt] (elapsedRealtime). */
 data class Session(
@@ -34,8 +34,11 @@ data class Session(
     val player: String, val device: String, val playing: Boolean, val positionMs: Long, val heardAt: Long,
     val can: Set<String>, val art: String, val lyrics: Lyrics?, val instrumental: Boolean, val lyricsState: String,
     val extrasState: String = "", val lineExtras: List<LineExtra> = emptyList(), val flagged: Boolean = false,
-    val language: String = "", val canExtras: Boolean = false,
+    val language: String = "", val mainLanguage: Boolean = false, val canExtras: Boolean = false,
 ) {
+    /** Names the song as the web app does, for the "asked" of [Prefs.extras]. */
+    val song get() = "$title|${artists.joinToString(", ")}"
+
     fun position(now: Long = SystemClock.elapsedRealtime()) = if (playing) positionMs + (now - heardAt) else positionMs
 
     companion object {
@@ -68,9 +71,9 @@ data class Session(
                 l?.optBoolean("instrumental") == true,
                 o.optString("lyricsState"),
                 extras?.optString("state").orEmpty(),
-                lines.map { LineExtra(it.optString("translation"), it.optString("ipa"), it.optString("respell")) },
+                lines.map { LineExtra(it.optString("translation"), it.optString("ipa"), it.optString("respell"), it.optBoolean("main")) },
                 o.optJSONObject("lyricsFlag") != null,
-                extras?.optString("language").orEmpty(),
+                extras?.optString("language").orEmpty(), extras?.optBoolean("main") == true,
                 lines.isNotEmpty() && (makesExtras || extras != null),
             )
         }
@@ -194,14 +197,22 @@ object Playing {
         changed()
     }
 
-    /** Turns the translation under the lyrics on or off, everywhere on this phone; [said] gets what to tell when it does not just show. */
+    /** Whether [s] shows its translation: in a main language, only when it was turned on for it by hand. */
+    fun translated(picked: JSONObject, s: Session) =
+        picked.optString("asked") == s.song || picked.optBoolean("translation") && !s.mainLanguage
+
+    /**
+     * Turns the translation under the lyrics on or off, everywhere on this phone, or for this song alone when it is in a
+     * main language; [said] gets what to tell when it does not just show.
+     */
     fun toggleTranslation(c: Context, said: (String) -> Unit) {
         val p = Prefs(c)
         val picked = p.picked()
-        val on = !picked.optBoolean("translation")
-        p.extras = picked.put("translation", on).toString()
-        changed()
         val s = current ?: return
+        val on = !translated(picked, s)
+        if (!s.mainLanguage) picked.put("translation", on)
+        p.extras = picked.put("asked", if (on) s.song else "").toString()
+        changed()
         when {
             !on -> {}
             s.extrasState == "failed" -> said("Could not translate this one")
@@ -288,20 +299,21 @@ class LirikStage(private val c: Context) : NowSource {
         )
         return NowState(track, withExtras(s), emptyList(), s.playing, s.positionMs, s.heardAt,
             flagged = s.flagged.takeIf { s.kind != "ad" && s.kind != "talk" },
-            translated = Prefs(c).picked().optBoolean("translation").takeIf { s.canExtras && !s.instrumental })
+            translated = Playing.translated(Prefs(c).picked(), s).takeIf { s.canExtras && !s.instrumental })
     }
 
     /** The lyrics with one extra under each line, as picked here or in the web app: the translation, else how to say it. */
     private fun withExtras(s: Session): Lyrics? {
         val l = s.lyrics ?: return null
         val p = Prefs(c).picked()
-        val translation = p.optBoolean("translation")
+        val asked = p.optString("asked") == s.song
+        val translation = asked || p.optBoolean("translation")
         val reading = p.optString("reading", "off")
         if (!translation && reading == "off" && !p.optBoolean("notes")) return l
         if (s.extrasState.isEmpty() || s.extrasState == "failed") Playing.makeExtras(s)
         if (s.extrasState != "ready" || (!translation && reading == "off")) return l
         return l.copy(lines = l.lines.mapIndexed { i, line ->
-            val x = s.lineExtras.getOrNull(i) ?: return@mapIndexed line
+            val x = s.lineExtras.getOrNull(i)?.takeIf { asked || !it.main } ?: return@mapIndexed line
             val read = when (reading) { "ipa" -> x.ipa; "respell" -> x.respell; else -> "" }
             line.copy(sub = x.translation.takeIf { translation && it.isNotBlank() } ?: read.ifBlank { null })
         })

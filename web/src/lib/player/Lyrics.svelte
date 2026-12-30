@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
   import type { LyricLine, Playing } from '../api'
-  import { extras, readingOf } from '../extras.svelte'
+  import { extras, subsOf } from '../extras.svelte'
   import { canDo, control, positionOf, ticking } from '../player.svelte'
   import { lineStarts, sungAt } from '../sung'
   import Bars from './Bars.svelte'
@@ -112,8 +112,7 @@
   const ready = $derived(lyrics?.extras?.state === 'ready')
   function subs(l: LyricLine, now: boolean): { kind: string; text: string }[] {
     if (!ready) return []
-    const t = extras.translation ? l.translation : undefined
-    const r = readingOf(l)
+    const { translation: t, reading: r } = subsOf(s, l)
     if (big) return now && (t || r) ? [{ kind: t ? 'tr' : 'rd', text: (t || r)! }] : []
     return [
       ...(r ? [{ kind: 'rd', text: r }] : []),

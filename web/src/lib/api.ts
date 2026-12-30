@@ -32,16 +32,19 @@ export interface LyricLine {
   respell?: string
   note?: string
   section?: string
+  main?: boolean
 }
 
 // LyricsExtras are what lirik made of a song's words (or was given): the
 // song as a whole here, each line's translation, reading and note on its
-// line. state is 'making' until they are made.
+// line. state is 'making' until they are made. main says the song (or line)
+// is in one of the owner's main languages.
 export interface LyricsExtras {
   state: 'making' | 'ready' | 'failed'
   lang?: string
   language?: string
   languages?: string[]
+  main?: boolean
   title?: string
   about?: string
   background?: string
@@ -68,6 +71,11 @@ export interface Lyrics {
   at?: string
   wordsBy?: string
   extras?: LyricsExtras
+}
+
+export interface Settings {
+  mainLanguages: string[]
+  translatedInto: string
 }
 
 // MakeExtras asks lirik to make the extras of what a session shows.
@@ -297,6 +305,8 @@ export const api = {
   extras: (key: string) => req<ExtrasMade>('GET', `/api/v1/lyrics/extras/${key}`),
   dropExtras: (key: string) => req<void>('DELETE', `/api/v1/lyrics/extras/${key}`),
   dropOwn: (s: OwnSong) => req<void>('DELETE', '/api/v1/lyrics', { title: s.title, artist: s.artist, durationMs: s.durationMs }),
+  settings: () => req<Settings>('GET', '/api/v1/settings'),
+  setSettings: (c: Partial<Pick<Settings, 'mainLanguages'>>) => req<Settings>('PATCH', '/api/v1/settings', c),
   tokens: () => req<Token[]>('GET', '/api/v1/tokens'),
   newToken: (name: string) => req<{ token: string }>('POST', '/api/v1/tokens', { name }),
   removeToken: (id: number) => req<void>('DELETE', `/api/v1/tokens/${id}`),

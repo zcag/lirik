@@ -80,6 +80,8 @@ type Word struct {
 // the extras' language (empty when already in it), how it is said (IPA,
 // and respelled for an English reader or romanized from another script),
 // a note on what a translation loses, and the part of the song it is in.
+// Main says the line is in one of the owner's main languages: its
+// translation and reading show only when asked for by hand.
 type LineExtras struct {
 	Lang        string `json:"lang,omitempty"`
 	Translation string `json:"translation,omitempty"`
@@ -87,17 +89,19 @@ type LineExtras struct {
 	Respell     string `json:"respell,omitempty"`
 	Note        string `json:"note,omitempty"`
 	Section     string `json:"section,omitempty"`
+	Main        bool   `json:"main,omitempty"`
 }
 
 // Extras are made once per set of words and kept. State is "making",
 // "ready" or "failed"; the rest is about the song as a whole. Lang is
 // what translations are in; By is the model that made them, or who gave
-// them (Own).
+// them (Own). Main says the song is in one of the owner's main languages.
 type Extras struct {
 	State      string    `json:"state"`
 	Lang       string    `json:"lang,omitempty"`
 	Language   string    `json:"language,omitempty"`
 	Languages  []string  `json:"languages,omitempty"`
+	Main       bool      `json:"main,omitempty"`
 	Title      string    `json:"title,omitempty"`
 	About      string    `json:"about,omitempty"`
 	Background string    `json:"background,omitempty"`

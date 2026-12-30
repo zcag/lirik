@@ -23,7 +23,10 @@ class Prefs(c: Context) {
         get() = p.getString("secret", null)
         set(v) = p.edit().putString("secret", v).apply()
 
-    /** What this phone shows beside the lyrics ({"translation", "reading", "notes"}): one choice for the web app, the stage and the car. */
+    /**
+     * What this phone shows beside the lyrics ({"translation", "reading", "notes", "asked"}): one choice for the web app,
+     * the stage and the car. "asked" is the last song ([Session.song]) a translation was turned on for by hand.
+     */
     var extras: String?
         get() = p.getString("extras", null)
         set(v) = p.edit().putString("extras", v).apply()

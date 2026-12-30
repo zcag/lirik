@@ -117,6 +117,8 @@ ones on the next ask.
 - On each line: `lang`, `translation` (empty when the line is already in `extras.lang`), `ipa`, `respell` (how to say it for
   an English reader; a standard romanization for a non-Latin script), `note` (only where a translation loses something) and
   `section` (verse, chorus, ...). A line repeated gets the same every time.
+- `main` is true, on a line and on `extras`, when its language is one of the owner's [main languages](#settings): a screen shows
+  those lines' translation and reading only when asked for by hand.
 - `extras.state` is `making`, `ready` or `failed` (with `error`; asked again it tries again after ten minutes). No `extras`
   means none were asked for these words yet. `original` names the song this one covers or adapts, when it does. `own` is
   true for extras given by hand.
@@ -131,6 +133,11 @@ drops what is kept, so the next ask makes them again.
 `title`, `artist`, `lines` (distinct lines) and `song` (the fields of `extras`). `GET /api/v1/lyrics/extras/{key}` is one
 whole: `song`, `lines` (each distinct line's extras by its text) and `order` (those texts as first sung).
 `DELETE /api/v1/lyrics/extras/{key}` drops it. The web app's **Translations** page reads these.
+
+### Settings
+
+`GET /api/v1/settings` is `{"mainLanguages": ["en", "es"], "translatedInto": "en"}`. `PATCH /api/v1/settings` with `mainLanguages`
+(ISO 639-1 codes) replaces them, `[]` for none, which is the default. `translatedInto` is `--extras-lang`.
 
 ### The lyrics list
 

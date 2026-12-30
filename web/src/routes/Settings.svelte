@@ -1,16 +1,32 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { api, playerApi, type PlayerShare, type Token } from '../lib/api'
+  import { api, playerApi, type PlayerShare, type Settings, type Token } from '../lib/api'
+  import { languageName } from '../lib/common/language'
   import { setTheme, toast, toastError, ui, type Theme } from '../lib/ui.svelte'
 
   let tokens = $state<Token[]>([])
   let name = $state('')
   let made = $state('')
   let share = $state<PlayerShare>()
+  let settings = $state<Settings>()
+
+  const LANGUAGES = 'af am ar az be bg bn bs ca cs cy da de el en eo es et eu fa fi fil fr ga gl gu ha he hi hr hu hy id ig is it ja jv ka kk km kn ko ku ky la lo lt lv mk ml mn mr ms mt my ne nl no pa pl ps pt ro ru si sk sl so sq sr sv sw ta te th tr uk ur uz vi xh yo zh zu'
+    .split(' ')
+    .map((id) => ({ id, name: languageName(id) }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+  async function setMains(mainLanguages: string[]) {
+    try {
+      settings = await api.setSettings({ mainLanguages })
+    } catch (e) {
+      toastError(e, "Couldn't save your languages")
+    }
+  }
 
   onMount(() => {
     api.tokens().then((t) => (tokens = t ?? []))
     playerApi.share().then((s) => (share = s))
+    api.settings().then((s) => (settings = s))
   })
 
   async function make(e: SubmitEvent) {
@@ -48,6 +64,31 @@
     {/each}
   </div>
 </section>
+
+{#if settings}
+  {@const mains = settings.mainLanguages}
+  <section>
+    <h2>Main languages</h2>
+    <p class="muted">The languages you need no translation of. Songs in them show no translation or pronunciation by themselves, on any screen; the translate button still shows them for one song.</p>
+    <div class="langs">
+      {#each mains as l (l)}
+        <button class="lang" title="Remove {languageName(l)}" aria-label="Remove {languageName(l)}" onclick={() => setMains(mains.filter((x) => x !== l))}>{languageName(l)} <span aria-hidden="true">×</span></button>
+      {/each}
+      <select
+        class="input"
+        aria-label="Add a main language"
+        onchange={(e) => {
+          const l = e.currentTarget.value
+          e.currentTarget.value = ''
+          setMains([...mains, l])
+        }}
+      >
+        <option value="">Add a language</option>
+        {#each LANGUAGES.filter((l) => !mains.includes(l.id)) as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
+      </select>
+    </div>
+  </section>
+{/if}
 
 <section>
   <h2>Public page</h2>
@@ -124,6 +165,22 @@
   .seg button.on {
     background: var(--panel);
     box-shadow: var(--shadow-1);
+  }
+  .langs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .langs select {
+    width: auto;
+  }
+  .lang {
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    font-size: var(--fs-s);
+    font-weight: 500;
   }
   form {
     display: flex;

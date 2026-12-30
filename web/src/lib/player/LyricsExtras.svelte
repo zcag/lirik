@@ -1,15 +1,16 @@
 <script lang="ts">
   import type { Playing } from '../api'
   import Icon from '../common/Icon.svelte'
+  import { languageName as lang } from '../common/language'
   import { popover } from '../common/popover'
-  import { asking, extras, extrasWanted, setExtras, type Reading } from '../extras.svelte'
+  import { asking, extras, extrasOn, setExtras, translationOn, turnTranslation, type Reading } from '../extras.svelte'
 
   let { s }: { s: Playing } = $props()
 
   let open = $state(false)
   let box = $state<HTMLElement>()
   const ex = $derived(s.lyrics?.extras)
-  const on = $derived(extrasWanted())
+  const on = $derived(extrasOn(s))
 
   const READINGS: { id: Reading; label: string }[] = [
     { id: 'off', label: 'Off' },
@@ -17,15 +18,7 @@
     { id: 'ipa', label: 'IPA' },
   ]
 
-  const names = (() => {
-    try {
-      return new Intl.DisplayNames(undefined, { type: 'language' })
-    } catch {
-      return undefined
-    }
-  })()
-  const lang = (code?: string) => (code ? (names?.of(code) ?? code) : '')
-
+  const translated = $derived(translationOn(s))
 </script>
 
 <div class="extras" bind:this={box}>
@@ -36,7 +29,7 @@
     <div class="card" use:popover={{ anchor: box, close: () => (open = false) }} role="dialog" aria-label="Translation and pronunciation">
       <div class="row">
         <span>Translation</span>
-        <button role="switch" class="chip" aria-checked={extras.translation} onclick={() => setExtras('translation', !extras.translation)}>{extras.translation ? 'On' : 'Off'}</button>
+        <button role="switch" class="chip" aria-checked={translated} onclick={() => turnTranslation(s, !translated)}>{translated ? 'On' : 'Off'}</button>
       </div>
       <div class="row">
         <span>Pronunciation</span>
@@ -50,6 +43,9 @@
         <span>Notes</span>
         <button role="switch" class="chip" aria-checked={extras.notes} onclick={() => setExtras('notes', !extras.notes)}>{extras.notes ? 'On' : 'Off'}</button>
       </div>
+      {#if ex?.main}
+        <p class="meta">{lang(ex.language)} is one of your main languages: its songs show no translation or pronunciation unless you turn the translation on for one.</p>
+      {/if}
       {#if ex?.state === 'making'}
         <p class="meta">Making them for this song, a moment…</p>
       {:else if ex?.state === 'failed'}

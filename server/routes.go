@@ -277,6 +277,15 @@ func (s *Server) routes() {
 		return nil, s.Hub.StopShare(r.Context())
 	})
 
+	s.owner("GET /api/v1/settings", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.Hub.Settings(), nil })
+	s.owner("PATCH /api/v1/settings", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var req hub.SettingsChange
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.Hub.SetSettings(r.Context(), req)
+	})
+
 	s.owner("GET /api/v1/tokens", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.Hub.Store.Tokens(r.Context()) })
 	s.owner("POST /api/v1/tokens", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var req struct{ Name string }

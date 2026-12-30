@@ -28,7 +28,8 @@ const nowUsage = `lirik now: what plays, from a lirik server.
   lirik -j, --json     the whole player view as JSON
   lirik -p, --plain    the lyrics (-c from the current line, -r reversed)
   --with WHAT          each line with its translation, ipa or respell (how to say it); lirik
-                       makes them for the song when it has a provider and none yet
+                       makes them for the song when it has a provider and none yet. Lines in one of
+                       your main languages get theirs only with -p
   lirik play|pause|toggle|next|prev|vol N   control what plays first
   lirik flag           put its lyrics on the list of ones to fix, or take them off again
 
@@ -207,7 +208,7 @@ func extra(l now.Line, with string) string {
 }
 
 func withExtra(l now.Line, with string) string {
-	if x := extra(l, with); x != "" && l.Text != "" {
+	if x := extra(l, with); x != "" && l.Text != "" && !l.Main {
 		return l.Text + " · " + x
 	}
 	return l.Text

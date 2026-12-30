@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { stageView } from '../stage-view.js'
 import '../stage-lines.js'
+import '../stage-extras.js'
 
 const { lineStarts, sungAt } = globalThis.lirikLines
 
@@ -108,4 +109,20 @@ test("lirik's extras of the extension's own lyrics carry over to them by their w
   assert.equal(v.lyrics.lines[0].at, 1000)
   assert.deepEqual(v.extras, { translation: true })
   assert.equal(v.extrasOn, true)
+})
+
+test('a video in a main language shows its translation only when asked for by hand', () => {
+  const { translationOn, turned, subsOf } = globalThis.lirikExtras
+  const line = { text: 'l', translation: 't', respell: 'r', main: true }
+  const v = { videoId: 'v1', extras: { translation: true, reading: 'respell' }, lyrics: { extras: { state: 'ready', main: true }, lines: [line] } }
+  assert.equal(translationOn(v), false)
+  assert.deepEqual(subsOf(v, line), {})
+  assert.equal(subsOf(v, { ...line, main: undefined }).translation, 't')
+  const on = { ...v, extras: { ...v.extras, ...turned(v, true) } }
+  assert.equal(translationOn(on), true)
+  assert.deepEqual(subsOf(on, line), { translation: 't', reading: 'r' })
+  assert.equal(translationOn({ ...on, videoId: 'v2' }), false)
+  const off = turned(on, false)
+  assert.deepEqual(off, { asked: '' })
+  assert.deepEqual(turned({ ...v, lyrics: null }, false), { translation: false, asked: '' })
 })

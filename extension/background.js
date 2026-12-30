@@ -20,9 +20,11 @@ let lastPost = null
 let flagNext = null
 let extrasOn = false
 
+/** What the user shows beside the lyrics; asked is the last video a translation was turned on for by hand. */
 async function extrasWanted() {
   const { extras = {} } = await chrome.storage.local.get('extras')
-  return { extras, wanted: Boolean(extras.translation || (extras.reading && extras.reading !== 'off') || extras.notes) }
+  const always = Boolean(extras.translation || (extras.reading && extras.reading !== 'off') || extras.notes)
+  return { extras, wanted: videoId => always || extras.asked === videoId }
 }
 
 const ready = (async () => {
@@ -97,15 +99,17 @@ async function send({ wait = true } = {}) {
   for (const [id, s] of tabs) if (now - s.seen > staleMs) tabs.delete(id)
   const c = await config()
   const offset = await offsets()
-  const sessions = []
+  const { wanted } = await extrasWanted()
+  const sessions = [], makeExtras = []
   for (const [tabId, s] of tabs) {
     const session = report(tabId, s, resolved.get(s.videoId), offset(s.videoId), c.device)
-    if (session) sessions.push(session)
+    if (!session) continue
+    sessions.push(session)
+    if (wanted(s.videoId)) makeExtras.push(session.id)
   }
   if (!c.hook || !c.secret) return setLast({ ok: false, error: 'Set the lirik hook in the options' })
   const flagLyrics = flagNext
   flagNext = null
-  const { wanted } = await extrasWanted()
   const sentAt = Date.now()
   const reported = () => mine === latest && setLast({ ok: true, sessions: sessions.length }, sentAt)
   const held = setTimeout(reported, acceptedMs)
@@ -113,7 +117,7 @@ async function send({ wait = true } = {}) {
     const res = await fetch(c.hook, {
       method: 'POST',
       headers: { authorization: 'Bearer ' + c.secret, 'content-type': 'application/json' },
-      body: JSON.stringify({ reporter: c.reporter, ttlS: 120, waitS: wait && sessions.length ? waitS : 0, sessions, ...(flagLyrics && { flagLyrics }), ...(wanted && sessions.length && { makeExtras: sessions.map(s => s.id) }) }),
+      body: JSON.stringify({ reporter: c.reporter, ttlS: 120, waitS: wait && sessions.length ? waitS : 0, sessions, ...(flagLyrics && { flagLyrics }), ...(makeExtras.length && { makeExtras }) }),
       signal: AbortSignal.timeout((waitS + 15) * 1000),
     })
     clearTimeout(held)
@@ -286,7 +290,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   const open = await chrome.tabs.query({ url: ['https://www.youtube.com/*', 'https://music.youtube.com/*'] })
   for (const t of open) {
     await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['page.js'], world: 'MAIN' }).catch(() => {})
-    await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['relay.js', 'stage-lines.js', 'stage.js'] }).catch(() => {})
+    await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['relay.js', 'stage-lines.js', 'stage-extras.js', 'stage.js'] }).catch(() => {})
   }
 })
 

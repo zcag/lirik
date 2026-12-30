@@ -83,6 +83,7 @@ type Hub struct {
 	subs    map[chan struct{}]struct{}
 	lyr     lyricsState
 	ext     extrasState
+	mains   []string
 	words   recent[*store.Words]
 	art     artState
 	plays   playLog
@@ -118,6 +119,9 @@ func (h *Hub) Start(ctx context.Context) error {
 		return err
 	}
 	h.startExtras()
+	if err := h.startSettings(ctx); err != nil {
+		return err
+	}
 	h.words = newRecent[*store.Words](wordsInMemory)
 	h.art.init()
 	if err := h.Store.EndOpenPlays(ctx); err != nil {
