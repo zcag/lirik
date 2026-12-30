@@ -34,6 +34,9 @@ What goes wrong when lyrics meet a real recording, and what settled it. Each of 
 - **Every line about 0.8 s early or late by `check`, on a record of this very recording.** Suspect Whisper: it stretches the
   first word after a pause back over the silence. Compare a few lines with the starts `voice` prints. If the
   record sits on them, keep the record.
+- **A line that starts before the pause.** "I know, | it's been coming": the first words hang on the end of the phrase before,
+  then comes the breath. Moving such a line to where the voice comes back puts it 2 to 3 s late. A SLIP that large, on every
+  line of the same shape, is this: stamp the first word.
 - **A line repeated twice in a row, both on the first.** Only one was heard. The second sits one phrase length later: find the
   length from another pair, then confirm with `hear` on just that window.
 - **A chorus landed on the wrong repeat.** Lines with the same words can trade places when one repeat is not heard. Look for
