@@ -43,7 +43,12 @@ own credentials, below.
   (put together they are the text, spaces and all), each with when it starts and ends. `lyrics.wordsBy` says what timed them.
 - A long line comes in parts, cut where a phrase ends, each a line with its own time; those after its first have `cont: true`.
   Joined with spaces they are the line as the lyrics have it.
-- `lyricsFlag` is the song's open entry on the lyrics list.
+- `lyricsFlag` is the user's flag on the song's lyrics, its entry on the lyrics list, while it waits to be fixed or is worked on.
+- `lyricsFix` says how the fixing of a flagged song stands: `{"state", "why", "at", "retryAt"}`. `state` is `waiting`, `working`,
+  `fixed`, or `failed`, which is given up on for now: `lyricsFlag` is gone then, so no player shows it as under way, and flagging
+  the song again starts it over. `why` is a short reason, always there when it failed and sometimes while it waits; `at` is when
+  that state began and `retryAt` when a failed one is tried again by itself. It is absent for a song never flagged, one whose
+  flag was taken off, and one only lirik put on the list.
 - `extras` (top level) is true when lirik can make translations and readings ([Extras](#extras)); `lyrics.extras` and the
   extra fields on each line are there once they are asked for.
 
@@ -147,11 +152,16 @@ whole: `song`, `lines` (each distinct line's extras by its text) and `order` (th
 `GET /api/v1/lyrics/list` (`?all=true` for closed ones too) is `{"flags": [...]}`, newest first: `id`, the song as the player
 reported it (`title`, `artist`, `album`, `durationMs`, `audioMs`, `link`, `player`), `problem` (missing, words, timing, other),
 `note`, `atMs` (where in the track), `shown` (the lyrics shown then, without lines), `by` (`lirik` for a song that played a
-minute with none) and `at`, then `resolvedAt`, `resolvedBy` and `resolution` once closed.
+minute with none) and `at`, then `resolvedAt`, `resolvedBy` and `resolution` once closed. `fix` is how its fixing stands, as
+`lyricsFix` above; an entry that failed stays open.
 
 `POST /api/v1/lyrics/list` puts a song on it: the song as above (or `session`), `problem`, `note`, `atMs`. A song already on it
 has its entry changed. `DELETE /api/v1/lyrics/list` with the song closes its entries. `POST /api/v1/lyrics/list/{id}/resolve`
 `{"resolution": "instrumental"}` closes one when there is nothing to give.
+
+Whoever fixes the songs says how it goes with `POST /api/v1/lyrics/list/{id}/fix`
+`{"state": "failed", "why": "no lyrics found on LRCLIB or YouTube", "retryAt": "2026-01-15T09:00:00Z"}`. `fixed` closes the entry;
+giving the song lyrics does that by itself.
 
 ## History
 
@@ -198,7 +208,7 @@ Any player of your own reports to a **Report hook** source. Post to its path wit
 - **Commands.** A reporter with an address of its own names it as `control`, and gets `POST {"session", "op", ...}` there with
   the same secret. One nothing can reach sets `waitS`: the answer comes when lirik has a command for it or the wait is over, as
   `{"commands": [...], "sessions": [...]}`, where `sessions` is each of its sessions as lirik shows it (`lyrics`, `lyricsState`,
-  `artColor`, `lyricsFlag`). It is answered early when that changes, so a player shows lyrics set elsewhere within a moment.
+  `artColor`, `lyricsFlag`, `lyricsFix`). It is answered early when that changes, so a player shows lyrics set elsewhere within a moment.
 - `flagLyrics: {"session", "problem", "note", "atMs"}` puts one of its sessions on the lyrics list; `{"session", "clear": true}`
   takes it off.
 - `makeExtras: ["tab-1"]` asks lirik to make the [extras](#extras) of what those sessions show, while it can (the answer says

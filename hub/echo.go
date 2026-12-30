@@ -13,7 +13,7 @@ import (
 
 // Echo is one session a hook source's player reported, as lirik shows it:
 // the lyrics that won (the user's own over the player's), their state, the
-// cover's colour and its entry on the lyrics list. The answer to a report
+// cover's colour, the user's flag on them and how its fixing stands. The answer to a report
 // carries them, so a player shows what lirik shows without a token.
 type Echo struct {
 	ID          string      `json:"id"`
@@ -22,6 +22,7 @@ type Echo struct {
 	LyricsState string      `json:"lyricsState"`
 	ArtColor    string      `json:"artColor,omitempty"`
 	LyricsFlag  *now.Flag   `json:"lyricsFlag,omitempty"`
+	LyricsFix   *now.Fix    `json:"lyricsFix,omitempty"`
 }
 
 func (h *Hub) echo(id int64, ids []string) []Echo {
@@ -35,7 +36,7 @@ func (h *Hub) echo(id int64, ids []string) []Echo {
 	for _, s := range h.held[id] {
 		if slices.Contains(ids, s.ID) {
 			p := h.playing(r.src, s)
-			out = append(out, Echo{ID: s.ID, TrackID: s.Track.ID, Lyrics: p.Lyrics, LyricsState: p.LyricsState, ArtColor: p.ArtColor, LyricsFlag: p.LyricsFlag})
+			out = append(out, Echo{ID: s.ID, TrackID: s.Track.ID, Lyrics: p.Lyrics, LyricsState: p.LyricsState, ArtColor: p.ArtColor, LyricsFlag: p.LyricsFlag, LyricsFix: p.LyricsFix})
 		}
 	}
 	return out

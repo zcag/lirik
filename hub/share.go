@@ -275,7 +275,7 @@ func (h *Hub) SharedView(artPath string, controls bool) View {
 			ArtColor: p.ArtColor, Lyrics: p.Lyrics, LyricsState: p.LyricsState,
 		}
 		if controls {
-			s.Session, s.LyricsFlag = p.Session, p.LyricsFlag
+			s.Session, s.LyricsFlag, s.LyricsFix = p.Session, p.LyricsFlag, p.LyricsFix
 		}
 		s.ID, s.Key = "now", "now"
 		if id, ok := strings.CutPrefix(p.Art, h.ArtPath); ok {

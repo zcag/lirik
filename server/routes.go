@@ -178,11 +178,23 @@ func (s *Server) routes() {
 		}
 		return nil, s.Hub.Resolve(r.Context(), id, req.Resolution, by(r))
 	}
+	fix := func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		var f now.Fix
+		if err := decode(r, &f); err != nil {
+			return nil, err
+		}
+		return nil, s.Hub.SetFix(r.Context(), id, f, by(r))
+	}
 	for _, p := range []string{"/api/v1/lyrics/list", "/api/v1/lyrics/flags"} {
 		s.owner("GET "+p, list)
 		s.owner("POST "+p, add)
 		s.owner("DELETE "+p, withdraw)
 		s.owner("POST "+p+"/{id}/resolve", resolve)
+		s.owner("POST "+p+"/{id}/fix", fix)
 	}
 
 	s.owner("GET /api/v1/history", func(w http.ResponseWriter, r *http.Request) (any, error) {

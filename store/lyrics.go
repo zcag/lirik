@@ -115,7 +115,7 @@ func dropOwn(ctx context.Context, t *sql.Tx, keys []string) error {
 	return nil
 }
 
-const listCols = `id, title, artist, album, duration_ms, audio_ms, link, player, problem, note, at_ms, shown, by, at, resolved_at, resolved_by, resolution`
+const listCols = `id, title, artist, album, duration_ms, audio_ms, link, player, problem, note, at_ms, shown, by, at, resolved_at, resolved_by, resolution, fix_state, fix_why, fix_at, retry_at`
 
 // List is the lyrics list, open entries only unless all, newest first.
 func (s *Store) List(ctx context.Context, all bool) ([]now.Flag, error) {
@@ -131,11 +131,12 @@ func (s *Store) List(ctx context.Context, all bool) ([]now.Flag, error) {
 	out := []now.Flag{}
 	for rows.Next() {
 		var f now.Flag
-		var atMs, resolved sql.NullInt64
+		var atMs, resolved, fixAt, retryAt sql.NullInt64
+		var fix now.Fix
 		var shown sql.NullString
 		var at int64
 		if err := rows.Scan(&f.ID, &f.Title, &f.Artist, &f.Album, &f.DurationMs, &f.AudioMs, &f.Link, &f.Player, &f.Problem, &f.Note,
-			&atMs, &shown, &f.By, &at, &resolved, &f.ResolvedBy, &f.Resolution); err != nil {
+			&atMs, &shown, &f.By, &at, &resolved, &f.ResolvedBy, &f.Resolution, &fix.State, &fix.Why, &fixAt, &retryAt); err != nil {
 			return nil, err
 		}
 		if atMs.Valid {
@@ -148,12 +149,17 @@ func (s *Store) List(ctx context.Context, all bool) ([]now.Flag, error) {
 			}
 		}
 		f.At, f.ResolvedAt = fromMs(at), fromNullMs(resolved)
+		if fix.State != "" {
+			fix.At, fix.RetryAt = fromMs(fixAt.Int64), fromNullMs(retryAt)
+			f.Fix = &fix
+		}
 		out = append(out, f)
 	}
 	return out, rows.Err()
 }
 
-// PutFlag adds f to the list, or changes entry f.ID.
+// PutFlag adds f to the list, or changes entry f.ID; how its fixing stands
+// is PutFix's.
 func (s *Store) PutFlag(ctx context.Context, f now.Flag) (int64, error) {
 	var shown any
 	if f.Shown != nil {
@@ -170,6 +176,22 @@ func (s *Store) PutFlag(ctx context.Context, f now.Flag) (int64, error) {
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		f.Title, f.Artist, f.Album, f.DurationMs, f.AudioMs, f.Link, f.Player, f.Problem, f.Note, f.AtMs, shown, f.By, ms(f.At)).Scan(&id)
 	return id, err
+}
+
+// PutFix keeps how the fixing of entry id stands, nil for not at all.
+func (s *Store) PutFix(ctx context.Context, id int64, f *now.Fix) error {
+	if f == nil {
+		f = &now.Fix{}
+	}
+	var at, retry any
+	if !f.At.IsZero() {
+		at = ms(f.At)
+	}
+	if f.RetryAt != nil {
+		retry = ms(*f.RetryAt)
+	}
+	_, err := s.w.ExecContext(ctx, `UPDATE lyrics_list SET fix_state = ?, fix_why = ?, fix_at = ?, retry_at = ? WHERE id = ?`, f.State, f.Why, at, retry, id)
+	return err
 }
 
 func (s *Store) ResolveFlags(ctx context.Context, by, resolution string, at time.Time, ids ...int64) error {

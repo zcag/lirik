@@ -30,7 +30,9 @@ var (
 // Playing is one session as clients get it: the source's, with the source
 // it came from, a key for commands, the cover served by lirik (the
 // track's own art address stays on the server) and its colour, and the
-// lyrics with their state: "found", "none" or "looking".
+// lyrics with their state: "found", "none" or "looking". LyricsFlag is the
+// user's flag on them while it waits or is worked on; LyricsFix says how the
+// fixing stands, also once it failed or is done.
 type Playing struct {
 	now.Session
 	SourceID    int64       `json:"sourceId"`
@@ -41,6 +43,7 @@ type Playing struct {
 	Lyrics      *now.Lyrics `json:"lyrics,omitempty"`
 	LyricsState string      `json:"lyricsState"`
 	LyricsFlag  *now.Flag   `json:"lyricsFlag,omitempty"`
+	LyricsFix   *now.Fix    `json:"lyricsFix,omitempty"`
 }
 
 // View is every session, the one to show first first, and the server's
@@ -272,7 +275,7 @@ func (h *Hub) playing(src store.Source, s now.Session) Playing {
 	}
 	p.Lyrics, p.LyricsState = h.lyricsOf(s.Track)
 	p.Lyrics = h.dressed(p.Lyrics, s.Track)
-	p.LyricsFlag = h.lyr.flagFor(s.Track)
+	p.LyricsFlag, p.LyricsFix = h.lyr.fixFor(s.Track)
 	return p
 }
 

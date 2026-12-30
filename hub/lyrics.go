@@ -35,6 +35,7 @@ type lyricsState struct {
 	found   recent[*now.Lyrics]
 	own     map[string]store.Own
 	open    []now.Flag
+	fixed   []now.Flag
 	listed  map[string]bool
 	looking map[string]*lookup
 }
@@ -61,6 +62,9 @@ func (h *Hub) startLyrics(ctx context.Context) error {
 	h.lyr = lyricsState{found: newRecent[*now.Lyrics](lyricsInMemory), own: own, open: open, listed: map[string]bool{}, looking: map[string]*lookup{}}
 	for _, f := range all {
 		h.lyr.listed[flagSong(f)] = true
+		if f.ResolvedAt != nil && f.Fix != nil {
+			h.lyr.fixed = append(h.lyr.fixed, f)
+		}
 	}
 	return nil
 }
@@ -119,6 +123,24 @@ func (l *lyricsState) flagFor(t now.Track) *now.Flag {
 		}
 	}
 	return nil
+}
+
+// fixFor is the user's flag on t's lyrics while it waits or is worked on,
+// and how the fixing stands. One that failed is no flag any more, so no
+// player shows it as under way and flagging it again is a new start.
+func (l *lyricsState) fixFor(t now.Track) (*now.Flag, *now.Fix) {
+	if f := l.flagFor(t); f != nil && f.Fix != nil {
+		if f.Fix.State == now.Failed {
+			return nil, f.Fix
+		}
+		return f, f.Fix
+	}
+	for i := range l.fixed {
+		if flagFits(l.fixed[i], t) {
+			return nil, l.fixed[i].Fix
+		}
+	}
+	return nil, nil
 }
 
 // lyricsOf is what shows for t, with its state; the caller holds h.mu.
@@ -393,7 +415,7 @@ func (h *Hub) SetLyrics(ctx context.Context, g Given, by string) (*now.Lyrics, e
 	}
 	h.mu.Unlock()
 	if l != nil {
-		if err := h.resolveFits(ctx, t, by, cmp.Or("lyrics given: "+l.Note, "lyrics given")); err != nil {
+		if err := h.resolveFits(ctx, t, by, cmp.Or("lyrics given: "+l.Note, "lyrics given"), true); err != nil {
 			return nil, err
 		}
 	}
@@ -506,6 +528,12 @@ func (h *Hub) flag(ctx context.Context, t now.Track, player, problem, note strin
 		return f, err
 	}
 	f.ID = id
+	if by != "lirik" {
+		f.Fix = &now.Fix{State: now.Waiting, At: f.At}
+	}
+	if err := h.Store.PutFix(ctx, id, f.Fix); err != nil {
+		return f, err
+	}
 	h.mu.Lock()
 	h.lyr.open = append([]now.Flag{f}, slices.DeleteFunc(h.lyr.open, func(o now.Flag) bool { return o.ID == id })...)
 	h.lyr.listed[flagSong(f)] = true
@@ -526,7 +554,7 @@ func (h *Hub) Resolve(ctx context.Context, id int64, resolution, by string) erro
 	if !ok {
 		return fmt.Errorf("%w: no open entry %d", store.ErrNotFound, id)
 	}
-	if err := h.close(ctx, by, resolution, id); err != nil {
+	if err := h.close(ctx, by, resolution, false, id); err != nil {
 		return err
 	}
 	h.changed()
@@ -539,14 +567,14 @@ func (h *Hub) Unflag(ctx context.Context, s Song, resolution, by string) error {
 	if err != nil {
 		return err
 	}
-	if err := h.resolveFits(ctx, t, by, cmp.Or(strings.TrimSpace(resolution), "withdrawn")); err != nil {
+	if err := h.resolveFits(ctx, t, by, cmp.Or(strings.TrimSpace(resolution), "withdrawn"), false); err != nil {
 		return err
 	}
 	h.changed()
 	return nil
 }
 
-func (h *Hub) resolveFits(ctx context.Context, t now.Track, by, resolution string) error {
+func (h *Hub) resolveFits(ctx context.Context, t now.Track, by, resolution string, fixed bool) error {
 	h.mu.Lock()
 	var ids []int64
 	for _, f := range h.lyr.open {
@@ -558,19 +586,76 @@ func (h *Hub) resolveFits(ctx context.Context, t now.Track, by, resolution strin
 	if len(ids) == 0 {
 		return nil
 	}
-	return h.close(ctx, by, resolution, ids...)
+	return h.close(ctx, by, resolution, fixed, ids...)
 }
 
-func (h *Hub) close(ctx context.Context, by, resolution string, ids ...int64) error {
+// SetFix says how the fixing of the open entry id stands; Fixed closes it,
+// with Why as how. It is for whoever does the fixing.
+func (h *Hub) SetFix(ctx context.Context, id int64, fix now.Fix, by string) error {
+	switch {
+	case !slices.Contains([]string{now.Waiting, now.Working, now.Failed, now.Fixed}, fix.State):
+		return fmt.Errorf("%w: state is waiting, working, failed or fixed", ErrInvalid)
+	case fix.State == now.Failed && strings.TrimSpace(fix.Why) == "":
+		return fmt.Errorf("%w: failed needs why", ErrInvalid)
+	case len(fix.Why) > noteMax:
+		return fmt.Errorf("%w: why is longer than %d bytes", ErrInvalid, noteMax)
+	}
+	fix.Why, fix.At = strings.TrimSpace(fix.Why), time.Now().UTC().Truncate(time.Second)
+	h.mu.Lock()
+	i := slices.IndexFunc(h.lyr.open, func(f now.Flag) bool { return f.ID == id })
+	if i >= 0 && fix.State != now.Fixed {
+		if was := h.lyr.open[i].Fix; was != nil && was.State == fix.State {
+			fix.At = was.At
+		}
+		h.lyr.open[i].Fix = &fix
+	}
+	h.mu.Unlock()
+	if i < 0 {
+		return fmt.Errorf("%w: no open entry %d", store.ErrNotFound, id)
+	}
+	var err error
+	if fix.State == now.Fixed {
+		err = h.close(ctx, by, cmp.Or(fix.Why, "fixed"), true, id)
+	} else {
+		err = h.Store.PutFix(ctx, id, &fix)
+	}
+	h.changed()
+	return err
+}
+
+func (h *Hub) close(ctx context.Context, by, resolution string, fixed bool, ids ...int64) error {
 	if len(resolution) > noteMax {
 		return fmt.Errorf("%w: resolution is longer than %d bytes", ErrInvalid, noteMax)
 	}
-	if err := h.Store.ResolveFlags(ctx, by, resolution, time.Now(), ids...); err != nil {
+	t := time.Now().UTC().Truncate(time.Second)
+	if err := h.Store.ResolveFlags(ctx, by, resolution, t, ids...); err != nil {
 		return err
 	}
 	h.mu.Lock()
-	h.lyr.open = slices.DeleteFunc(h.lyr.open, func(f now.Flag) bool { return slices.Contains(ids, f.ID) })
+	var closed []now.Flag
+	h.lyr.open = slices.DeleteFunc(h.lyr.open, func(f now.Flag) bool {
+		if !slices.Contains(ids, f.ID) {
+			return false
+		}
+		if fixed && f.Fix != nil {
+			f.Fix, f.ResolvedAt = &now.Fix{State: now.Fixed, At: t}, &t
+		} else {
+			f.Fix = nil
+		}
+		closed = append(closed, f)
+		return true
+	})
+	for _, f := range closed {
+		if f.Fix != nil {
+			h.lyr.fixed = append([]now.Flag{f}, h.lyr.fixed...)
+		}
+	}
 	h.mu.Unlock()
+	for _, f := range closed {
+		if err := h.Store.PutFix(ctx, f.ID, f.Fix); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
