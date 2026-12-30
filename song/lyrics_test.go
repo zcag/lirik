@@ -78,7 +78,7 @@ func TestVideoID(t *testing.T) {
 	}
 }
 
-func TestMusicLyricsAreTimedOnlyWhereYouTubeSaysSo(t *testing.T) {
+func TestMusicLyrics(t *testing.T) {
 	l := parseMusicLyrics(decode(t, timed("0 ♪", "1500 First line", "4000 Second")))
 	if l == nil || !l.Synced || len(l.Lines) != 3 || l.Lines[0].Text != "" || l.Lines[1].AtMs != 1500 || l.Record != "Somewhere" {
 		t.Fatalf("timed: %+v", l)

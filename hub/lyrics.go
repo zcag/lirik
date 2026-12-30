@@ -17,6 +17,7 @@ import (
 
 const (
 	lyricsKeep     = 180 * 24 * time.Hour
+	lyricsUntimed  = 7 * 24 * time.Hour
 	lyricsRetry    = 24 * time.Hour
 	lyricsTimeout  = 20 * time.Second
 	lyricsInMemory = 64
@@ -177,14 +178,24 @@ func (h *Hub) lookLyrics(k string, t now.Track) *lookup {
 	return l
 }
 
+func keep(l *now.Lyrics) time.Duration {
+	switch {
+	case l == nil:
+		return lyricsRetry
+	case untimed(l):
+		return lyricsUntimed
+	}
+	return lyricsKeep
+}
+
 // lyricsFor reads the stored lookup and asks again when it is due: found
-// lyrics are kept half a year, nothing found a day.
+// lyrics are kept half a year, untimed ones a week, nothing found a day.
 func (h *Hub) lyricsFor(ctx context.Context, key string, t now.Track) (*now.Lyrics, error) {
 	l, at, ok, err := h.Store.Lyrics(ctx, key)
 	if err != nil {
 		return nil, err
 	}
-	if ok && time.Since(at) < map[bool]time.Duration{true: lyricsKeep, false: lyricsRetry}[l != nil] {
+	if ok && time.Since(at) < keep(l) {
 		return l, nil
 	}
 	cctx, cancel := context.WithTimeout(ctx, lyricsTimeout)
@@ -199,6 +210,9 @@ func (h *Hub) lyricsFor(ctx context.Context, key string, t now.Track) (*now.Lyri
 			return l, nil
 		}
 		return nil, err
+	}
+	if found == nil && l != nil && untimed(l) {
+		found = l
 	}
 	t0 := time.Now()
 	if found != nil {

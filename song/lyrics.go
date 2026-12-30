@@ -20,6 +20,7 @@ const (
 	CaptionsSource = "YouTube captions"
 
 	songsTried      = 3
+	timesAsked      = 3
 	captionLinesMin = 4
 	captionRestMs   = 5000
 	heardShareMin   = 0.3
@@ -89,7 +90,9 @@ func VideoID(link string) string {
 }
 
 // videoLyrics are the lyrics YouTube Music keeps for a video, with its entry
-// for it; none without an id or when it has none.
+// for it; none without an id or when it has none. It answers for an official
+// video now with the lines' times and now without, so untimed lines are asked
+// for again.
 func (c *Client) videoLyrics(ctx context.Context, id string, q lyrics.Query, match string) (*now.Lyrics, *Music, error) {
 	if id == "" {
 		return nil, nil, nil
@@ -98,11 +101,16 @@ func (c *Client) videoLyrics(ctx context.Context, id string, q lyrics.Query, mat
 	if err != nil || m == nil || m.LyricsID == "" {
 		return nil, m, err
 	}
-	j, err := c.call(ctx, c.Music, androidMusic, "browse", map[string]any{"browseId": m.LyricsID})
-	if err != nil {
-		return nil, m, err
+	var l *now.Lyrics
+	for range timesAsked {
+		j, err := c.call(ctx, c.Music, androidMusic, "browse", map[string]any{"browseId": m.LyricsID})
+		if err != nil {
+			return nil, m, err
+		}
+		if l = parseMusicLyrics(j); l == nil || l.Synced {
+			break
+		}
 	}
-	l := parseMusicLyrics(j)
 	if l == nil || l.Synced && max(m.DurationMs, q.DurationMs)-l.Lines[len(l.Lines)-1].AtMs > unsungMaxMs {
 		return nil, m, nil
 	}
@@ -149,7 +157,7 @@ func sameSong(a Audio, q lyrics.Query) bool {
 }
 
 // parseMusicLyrics reads YouTube Music's lyrics page as its Android app gets
-// it. Lines have their times only where they fit the video asked for.
+// it.
 func parseMusicLyrics(j any) *now.Lyrics {
 	l := &now.Lyrics{Source: MusicSource, Origin: "lookup", Synced: true}
 	for _, v := range collect(j, "timedLyricsModel") {
