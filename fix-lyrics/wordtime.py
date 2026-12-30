@@ -6,7 +6,7 @@ lines.json is [{"at": ms, "text": "..."}]. The vocal stem (htdemucs) and the ful
 acoustic model (torchaudio's MMS_FA, one model for every language, words romanized by uroman), and the whole lyric is
 laid over each by one Viterbi path in which a line's letters may only fall between its own stamp and the next line's,
 give or take SLACK. No text is ever recognised, added or changed. A line gets words only when both readings put
-every word at the same place; see judge().
+every word at the same place; see judge(). "voiced" is how many seconds of a line's time somebody sings.
 """
 import json, re, subprocess, sys, unicodedata
 from functools import lru_cache
@@ -128,7 +128,8 @@ def judge(lines, stem, mix, db, texts):
     every word within AGREE of each other, the letters fit, and somebody is singing there."""
     out, first = [], []
     for i, ((at, _), a, b, words) in enumerate(zip(lines, stem, mix, texts)):
-        row = {'at': round(at * 1000)}
+        until = lines[i + 1][0] if i + 1 < len(lines) else at + 20
+        row = {'at': round(at * 1000), 'voiced': round(float((db[max(0, int(at * FPS)):max(0, int(until * FPS))] > QUIET_DB).sum()) / FPS, 2)}
         if not words:
             row['why'] = 'no words'
         elif None in a or None in b:

@@ -851,28 +851,34 @@ def unknown(sung, hw):
 def fitted(wav, found, langs=None):
     """The record of found that wav sings, in the order it does: its rows, source, url, record, known (the share of the
     heard words the lines have) and sung (the share of the lines' words heard); with why when it does not do."""
+    def laid_out(r, *lyrics):
+        sung, hw = order(r['lines'], heard_words(wav, langs or langs_of(r['lines']), *lyrics))
+        hits = sum(len(p) for _, p in sung)
+        return sung, hw, hits / max(len(hw), 1), hits / max(sum(len(tokens(r['lines'][i])) for i, _ in sung), 1)
+
+    def fits(r):
+        _, _, known, share = laid_out(r)
+        return known * share
+
+    def closely(r):
+        sung, hw, known, share = laid_out(r, r['lines'])
+        got = {**r, 'known': round(known, 2), 'sung': round(share, 2)}
+        if known < LEAST_KNOWN * 0.6 or share < LEAST_SUNG:
+            return {**got, 'why': 'the words found are of another song'}
+        got |= {'gap': unknown(sung, hw), 'rows': laid(r['lines'], sung, hw, duration(wav))}
+        if got['gap'][0] >= MISSING:
+            return {**got, 'why': f"it sings something the words found do not have, at {clock(int(got['gap'][1] * 1000))}"}
+        return got if known >= LEAST_KNOWN else {**got, 'why': 'too little of what is heard is in the words found'}
+
     heard = heard_words(wav, langs or [None])
     if len(heard) < 8:
         return {'why': 'no singing heard'}
-    best = None
-    for r in likely(found, heard):
-        ears = heard_words(wav, langs or langs_of(r['lines']), r['lines'])
-        sung, hw = order(r['lines'], ears)
-        if not sung:
-            continue
-        hits = sum(len(p) for _, p in sung)
-        known, share = hits / len(hw), hits / sum(len(tokens(r['lines'][i])) for i, _ in sung)
-        if not best or known * share > best['known'] * best['sung']:
-            best = {**r, 'known': round(known, 2), 'sung': round(share, 2), 'gap': unknown(sung, hw), 'rows': laid(r['lines'], sung, hw, duration(wav))}
-    if not best:
-        return {'why': 'no source has its words'}
-    if best['known'] < LEAST_KNOWN * 0.6 or best['sung'] < LEAST_SUNG:
-        return {**best, 'why': 'the words found are of another song'}
-    if best['gap'][0] >= MISSING:
-        return {**best, 'why': f"it sings something the words found do not have, at {clock(int(best['gap'][1] * 1000))}"}
-    if best['known'] < LEAST_KNOWN:
-        return {**best, 'why': 'too little of what is heard is in the words found'}
-    return best
+    tried = []
+    for r in sorted(likely(found, heard), key=fits, reverse=True)[:2]:
+        tried.append(closely(r))
+        if 'why' not in tried[-1]:
+            return tried[-1]
+    return max(tried, key=lambda t: t['known'] * t['sung'], default={'why': 'no source has its words'})
 
 
 def cmd_fit(o, wav, *names):

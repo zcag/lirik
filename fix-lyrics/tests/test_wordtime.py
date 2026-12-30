@@ -38,6 +38,12 @@ class Words(unittest.TestCase):
         self.assertAlmostEqual(got[0][0][0], 1.0, delta=0.05)
         self.assertAlmostEqual(got[1][0][0], 8.0, delta=0.05)
 
+    def test_says_how_long_somebody_sings_in_a_line(self):
+        db = np.full(600, -60.0)
+        db[100:150] = -5
+        got = W.judge([(1.0, ['a']), (4.0, ['a'])], [[None], [None]], [[None], [None]], db, [['a'], ['a']])
+        self.assertEqual([l['voiced'] for l in got['lines']], [1.0, 0.0])
+
 
 if __name__ == '__main__':
     unittest.main()
