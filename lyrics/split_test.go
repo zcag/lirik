@@ -27,7 +27,8 @@ func TestLongLinesAreCutWhereAPhraseEnds(t *testing.T) {
 		"The lanterns and the paper boats / and the river running down to the sea",
 		"The letter came addressed to Mr. Someone of Nowhere",
 		"One for the road, two for the sea, / three for the ones who wait for me, / and four for the fire",
-		"(all the bells, all the bells, all the bells are ringing now)",
+		"(Take the slow road over the mountain, / but never tell them where you go)",
+		"(all the bells, all the bells, / all the bells are ringing now)",
 	} {
 		if got := parts(strings.ReplaceAll(want, " / ", " ")); got != want {
 			t.Errorf("got  %s\nwant %s", got, want)

@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	// A line up to longLine wide fits about one row of big letters on a
+	// A line up to longLine wide takes at most two rows of big letters on a
 	// car's screen. Past it a line is cut where its words say so (stops,
 	// brackets, a capital a run-together line kept, a pause); only past
 	// veryLongLine also before a word like "but" or "when".
@@ -157,16 +157,19 @@ func (s sung) breaks(a, b int) []int {
 		return nil
 	}
 	best, least, open, left := 0, math.Inf(1), 0, 0
+	if whole > veryLongLine && s.bracketed(a, b) {
+		open = -1
+	}
 	for k := a; k < b; k++ {
 		right := whole - left
-		if small := min(left-1, right); open == 0 && small >= leastPart && s.starts[k]-s.starts[a] >= leastPartMs && s.starts[b]-s.starts[k] >= leastPartMs {
+		if small := min(left-1, right); open <= 0 && small >= leastPart && s.starts[k]-s.starts[a] >= leastPartMs && s.starts[b]-s.starts[k] >= leastPartMs {
 			if cost, ok := s.edge(k, whole, small); ok {
 				if cost += math.Abs(float64(left-1-right)) / float64(whole); cost < least {
 					best, least = k, cost
 				}
 			}
 		}
-		open = max(0, open+strings.Count(s.toks[k], "(")-strings.Count(s.toks[k], ")"))
+		open += depth(s.toks[k])
 		left += wide(s.toks[k]) + 1
 	}
 	if best == 0 {
@@ -174,6 +177,20 @@ func (s sung) breaks(a, b int) []int {
 	}
 	return slices.Concat(s.breaks(a, best), []int{best}, s.breaks(best, b))
 }
+
+// bracketed says whether toks[a:b] opens with a bracket that nothing in it
+// closes before its end.
+func (s sung) bracketed(a, b int) bool {
+	open := 0
+	for k := a; k < b-1; k++ {
+		if open += depth(s.toks[k]); open <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func depth(tok string) int { return strings.Count(tok, "(") - strings.Count(tok, ")") }
 
 // edge says whether a phrase ends before token k, and at what cost: the
 // less clear, the higher.
