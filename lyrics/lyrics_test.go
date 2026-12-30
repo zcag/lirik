@@ -3,6 +3,7 @@ package lyrics
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -109,5 +110,21 @@ func TestKeyNormalizesUnicode(t *testing.T) {
 	nfd, nfc := "Şarkı", "Şarkı"
 	if Key(Query{Title: nfd, Artist: "A", DurationMs: 1000}) != Key(Query{Title: nfc, Artist: "A", DurationMs: 1000}) {
 		t.Fatal("NFD and NFC titles should share a key")
+	}
+}
+
+func TestATitleWithoutAnArtistHasToNameTheRecords(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/search" || r.URL.Query().Get("q") != "the band a song" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		io.WriteString(w, `[{"id":1,"trackName":"A Song","artistName":"Others","duration":200,"syncedLyrics":"[00:01.00]theirs"},
+			{"id":2,"trackName":"A Song (feat. Two)","artistName":"The Band","duration":201,"syncedLyrics":"[00:01.00]right"}]`)
+	}))
+	defer srv.Close()
+	c := Client{Base: srv.URL}
+	if l, err := c.Find(context.Background(), Query{Title: "The Band - A Song", DurationMs: 200000}); err != nil || l.Lines[0].Text != "right" {
+		t.Fatalf("%+v %v", l, err)
 	}
 }

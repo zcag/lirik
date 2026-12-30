@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/zcag/lirik/now"
 	"golang.org/x/text/unicode/norm"
@@ -54,8 +55,9 @@ type record struct {
 
 // Find tries the exact signature, then the title without its edition
 // ("- Remastered 2011", "(feat. ...)") and the first artist, then a search,
-// taking the closest length with synced lines first. The lyrics name the
-// record and what it was matched on.
+// taking the closest length with synced lines first. A title without an
+// artist is only searched for, and has to name the record's artist too. The
+// lyrics name the record and what it was matched on.
 func (c Client) Find(ctx context.Context, q Query) (*now.Lyrics, error) {
 	title, artist := Clean(q.Title), firstArtist(q.Artist)
 	lengths := []int64{q.DurationMs}
@@ -68,6 +70,9 @@ func (c Client) Find(ctx context.Context, q Query) (*now.Lyrics, error) {
 	}
 	var tries []try
 	for i, ms := range lengths {
+		if artist == "" {
+			break
+		}
 		tries = append(tries, try{sig(q.Title, q.Artist, q.Album, ms), "exact title and artist, " + lengthOf(i, ms, len(lengths))})
 		if title != q.Title || artist != q.Artist {
 			tries = append(tries, try{sig(title, artist, "", ms), "title as filed and first artist, " + lengthOf(i, ms, len(lengths))})
@@ -87,8 +92,15 @@ func (c Client) Find(ctx context.Context, q Query) (*now.Lyrics, error) {
 		}
 	}
 	var found []record
-	if err := c.get(ctx, "/api/search", url.Values{"track_name": {title}, "artist_name": {artist}}, &found); err != nil {
+	search := url.Values{"track_name": {title}, "artist_name": {artist}}
+	if artist == "" {
+		search = url.Values{"q": {strings.Join(names(title), " ")}}
+	}
+	if err := c.get(ctx, "/api/search", search, &found); err != nil {
 		return nil, err
+	}
+	if artist == "" {
+		found = slices.DeleteFunc(found, func(r record) bool { return !holds(title, r.Artist) || !holds(title, Clean(r.Name)) })
 	}
 	for i, ms := range lengths {
 		if r, ok := best(found, ms); ok {
@@ -102,6 +114,16 @@ func (c Client) Find(ctx context.Context, q Query) (*now.Lyrics, error) {
 		}
 	}
 	return nil, ErrNotFound
+}
+
+func names(s string) []string {
+	return strings.FieldsFunc(fold(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+}
+
+// holds says whether title has name in it, as whole words.
+func holds(title, name string) bool {
+	n := strings.Join(names(name), " ")
+	return n != "" && strings.Contains(" "+strings.Join(names(title), " ")+" ", " "+n+" ")
 }
 
 // lengthOf names the i-th of n lengths tried: the track's, or with two,
