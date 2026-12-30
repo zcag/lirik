@@ -2,11 +2,13 @@
 
   wordtime.py AUDIO < lines.json > words.json
 
-lines.json is [{"at": ms, "text": "..."}]. The vocal stem (htdemucs) and the full mix are each read by a CTC
+lines.json is [{"at": ms, "text": "..."}]; a line whose stamp is only a guess can say "from" and "to", the ms it is sung
+somewhere between. The vocal stem (htdemucs) and the full mix are each read by a CTC
 acoustic model (torchaudio's MMS_FA, one model for every language, words romanized by uroman), and the whole lyric is
 laid over each by one Viterbi path in which a line's letters may only fall between its own stamp and the next line's,
 give or take SLACK. No text is ever recognised, added or changed. A line gets words only when both readings put
-every word at the same place; see judge(). "voiced" is how many seconds of a line's time somebody sings.
+every word at the same place; see judge(). "near" is where the stem alone puts a line, for
+one that got no words, and "voiced" how many seconds somebody sings from there to the next line.
 """
 import json, re, subprocess, sys, unicodedata
 from functools import lru_cache
@@ -91,19 +93,21 @@ def _viterbi(E, gap, lab, lo, hi):
     return path
 
 
-def lay(E, labels, lines, slack=SLACK):
-    """Per line, per word: (start s, end s, score) or None. lines is [(at s, [romanized word])]."""
+def lay(E, labels, lines, slack=SLACK, spans=()):
+    """Per line, per word: (start s, end s, score) or None. lines is [(at s, [romanized word])], spans {line: (from s, to s)}
+    for those that may lie anywhere in between."""
     E = E.astype(np.float32)
     ix = {c: i for i, c in enumerate(labels)}
     letters = [i for i, c in enumerate(labels) if i and c.isalpha()]
     gap = np.maximum(E[:, 0], E[:, letters].max(1) - 3)
     F = len(E)
-    lab, lo, hi, own = [-2], [0], [F], [None]
+    lab, lo, hi, own, spans = [-2], [0], [F], [None], dict(spans)
     for i, (at, words) in enumerate(lines):
         until = lines[i + 1][0] if i + 1 < len(lines) else at + 20
         toks = [(ix[c], j) for j, w in enumerate(words) for c in w]
         if not toks:
             continue
+        at, until = spans.get(i, (at, until))
         a = min(max(0, int((at - slack) * FPS)), F - 1)
         b = min(F - 1, max(int((until + slack) * FPS), a + 2 * len(toks) + 2))
         for q, (t, j) in enumerate(toks):
@@ -128,8 +132,9 @@ def judge(lines, stem, mix, db, texts):
     every word within AGREE of each other, the letters fit, and somebody is singing there."""
     out, first = [], []
     for i, ((at, _), a, b, words) in enumerate(zip(lines, stem, mix, texts)):
-        until = lines[i + 1][0] if i + 1 < len(lines) else at + 20
-        row = {'at': round(at * 1000), 'voiced': round(float((db[max(0, int(at * FPS)):max(0, int(until * FPS))] > QUIET_DB).sum()) / FPS, 2)}
+        near = next((x[0] for x in a if x), at)
+        until = next((x[0] for l in stem[i + 1:] for x in l if x), near + 20)
+        row = {'at': round(at * 1000), 'near': round(near * 1000), 'voiced': round(float((db[int(near * FPS):int(until * FPS)] > QUIET_DB).sum()) / FPS, 2)}
         if not words:
             row['why'] = 'no words'
         elif None in a or None in b:
@@ -179,7 +184,8 @@ def time_words(E_stem, E_mix, labels, rows, stem):
     texts = [split(r['text']) for r in rows]
     tr = any(c in 'ışğİŞĞ' for r in rows for c in r['text'])
     lines = [(r['at'] / 1000, [romanize(w, tr) for w in ws]) for r, ws in zip(rows, texts)]
-    return judge(lines, lay(E_stem, labels, lines), lay(E_mix, labels, lines), loudness(stem), texts)
+    spans = {i: (r['from'] / 1000, r['to'] / 1000) for i, r in enumerate(rows) if 'from' in r}
+    return judge(lines, lay(E_stem, labels, lines, spans=spans), lay(E_mix, labels, lines, spans=spans), loudness(stem), texts)
 
 
 def decode(path, sr, ch):

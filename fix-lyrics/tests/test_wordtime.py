@@ -38,11 +38,16 @@ class Words(unittest.TestCase):
         self.assertAlmostEqual(got[0][0][0], 1.0, delta=0.05)
         self.assertAlmostEqual(got[1][0][0], 8.0, delta=0.05)
 
+    def test_a_guessed_line_is_found_anywhere_in_its_span(self):
+        e = sung([('a', 50, 60), ('b', 400, 410), ('c', 700, 710)], 900)
+        lines = [(1.0, ['a']), (3.0, ['b']), (14.0, ['c'])]
+        self.assertAlmostEqual(W.lay(e, LABELS, lines, spans={1: (1.0, 14.0)})[1][0][0], 8.0, delta=0.05)
+
     def test_says_how_long_somebody_sings_in_a_line(self):
         db = np.full(600, -60.0)
         db[100:150] = -5
-        got = W.judge([(1.0, ['a']), (4.0, ['a'])], [[None], [None]], [[None], [None]], db, [['a'], ['a']])
-        self.assertEqual([l['voiced'] for l in got['lines']], [1.0, 0.0])
+        got = W.judge([(1.0, ['a']), (4.0, ['a'])], [[(2.0, 2.1, -1)], [(5.0, 5.1, -1)]], [[None], [None]], db, [['a'], ['a']])
+        self.assertEqual([(l['near'], l['voiced']) for l in got['lines']], [(2000, 1.0), (5000, 0.0)])
 
 
 if __name__ == '__main__':
