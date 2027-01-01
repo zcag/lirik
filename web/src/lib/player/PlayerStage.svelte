@@ -134,6 +134,7 @@
     {#if focus && s && canDo(s, s.playing ? 'pause' : 'play') && lyricsShown && view === 'lyrics'}
       <button class="ctl" aria-label={s.playing ? 'Pause' : 'Play'} onclick={() => togglePlay(s)}><Icon name={s.playing ? 'pause' : 'play'} size={18} fill stroke={0} /></button>
     {/if}
+    {#if !lyricsShown}<span class="gap"></span>{/if}
     {#if s && flag && !['ad', 'talk'].includes(s.track.kind ?? '')}
       <LyricsFlag {s} send={flag} />
     {/if}
@@ -229,7 +230,8 @@
   .sizes {
     display: flex;
   }
-  .toggle {
+  .toggle,
+  .gap {
     margin-left: auto;
   }
   .style ~ .toggle {
