@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { api, playerApi, type PlayerShare, type Settings, type Token } from '../lib/api'
   import { languageName } from '../lib/common/language'
+  import { app, native } from '../lib/native.svelte'
   import { setTheme, toast, toastError, ui, type Theme } from '../lib/ui.svelte'
 
   let tokens = $state<Token[]>([])
@@ -64,6 +65,31 @@
     {/each}
   </div>
 </section>
+
+{#if app.now}
+  {@const { version, server, update } = app.now}
+  <section>
+    <h2>Android app</h2>
+    <p class="muted">
+      Version {version}, connected to {server}.
+      {#if update.state === 'checking'}Looking for an update…
+      {:else if update.state === 'loading'}Downloading an update…
+      {:else if update.state === 'ready'}Version {update.version} is downloaded.
+      {:else if update.state === 'failed'}The last check for an update failed: {update.why}.
+      {:else if update.state === 'unserved'}This server has no newer app to offer.{/if}
+    </p>
+    {#if update.state === 'ready' && update.notes?.length}
+      <ul class="notes">
+        {#each update.notes as n, i (i)}<li>{n}</li>{/each}
+      </ul>
+    {/if}
+    <div class="acts">
+      {#if update.state === 'ready'}<button class="btn primary" onclick={() => native?.installUpdate?.()}>Update</button>
+      {:else}<button class="btn" disabled={update.state === 'checking' || update.state === 'loading'} onclick={() => native?.checkUpdate?.()}>Check for updates</button>{/if}
+      <button class="btn" onclick={() => native?.changeServer?.()}>Change the server</button>
+    </div>
+  </section>
+{/if}
 
 {#if settings}
   {@const mains = settings.mainLanguages}
@@ -181,6 +207,15 @@
     background: var(--accent-soft);
     font-size: var(--fs-s);
     font-weight: 500;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .notes {
+    margin: 0 0 10px;
+    font-size: var(--fs-s);
   }
   form {
     display: flex;

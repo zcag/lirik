@@ -124,6 +124,20 @@ Tap the title for the info card, tap the card to close it.
   <img src="docs/img/car.webp" alt="Two Android Auto screens. On the left, lirik in Lyrics mode: a slim header with the cover of Greensleeves, Mira Vale, Harbour Lights, Desk speaker and the time, and the line To cast me off discourteously very large. On the right, Song mode: the cover large on the left with title, artist and progress, the lyrics on the right.">
 </picture>
 
+### Updates of the Android app
+
+`make android android-publish` builds the app and puts it in the `app/` folder of lirik's data. Get it on a phone the first
+time from `https://lirik.example.com/app/lirik.apk`; from then on the app looks there by itself every few hours and when
+opened, downloads a newer build, checks its hash, package and signing key, and shows what changed with an Update button.
+Settings in the app has the same, and the server's address. With nothing in the folder the app stays as it is and says
+nothing about it.
+
+- Keep the signing key: a build signed with another one never goes in over the app.
+- Android Auto lists only apps that Android has down as installed from the Play Store. The app's own updates keep that
+  record, a plain `adb install` or a browser download drops it.
+- When a private authority signs lirik's address, the app shows you its fingerprint when you connect and trusts that
+  authority for your server alone. `make android-publish APP_CA=root.pem` hands it the root certificate to show.
+
 ## A public page to share
 
 <img src="docs/img/public-phone.webp" width="260" align="right" alt="The public page on a phone: the lyrics of Scarborough Fair large over a dark tinted backdrop, the line sung now lit, the title, artist and progress under them.">
@@ -290,8 +304,9 @@ git clone https://github.com/zcag/lirik && cd lirik && make build
 ```
 
 Building needs Go 1.27 and Node 22: `make build` puts the web app inside the binary. `make android` builds the Android
-app (JDK 17 and the Android SDK, signed with your own key in `~/.config/lirik/android`). The Chrome extension loads
-unpacked from [`extension/`](extension).
+app (JDK 17 and the Android SDK, signed with your own key in `~/.config/lirik/android`), and `make android-publish` has the
+lirik on this machine [offer it to your phones](#updates-of-the-android-app). The Chrome extension loads unpacked from
+[`extension/`](extension).
 
 ```sh
 lirik serve --addr :8740 --data ~/.local/share/lirik --public-url https://lirik.example.com

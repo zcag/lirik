@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { native } from '../native.svelte'
   import { onDestroy, onMount, type Snippet } from 'svelte'
   import type { FlagLyrics, MakeExtras } from '../api'
   import { askExtras } from '../extras.svelte'
@@ -13,7 +14,6 @@
   import SongInfo from './SongInfo.svelte'
   import { artists, canDo, control, current, lyricsFit, player, positionOf, ticking, togglePlay } from '../player.svelte'
   import { load, save } from '../local'
-  const native = (window as { lirikNative?: { keepAwake?: (on: boolean) => void; openStage?: () => void } }).lirikNative
 
   // back is the way out (absent on the public page), actions more buttons
   // at the end of the header, empty what shows when nothing plays, flag how

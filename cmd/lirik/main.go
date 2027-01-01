@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	_ "net/http/pprof"
@@ -139,7 +140,7 @@ func main() {
 		if *pprofAddr != "" {
 			go func() { fail(http.ListenAndServe(*pprofAddr, nil)) }()
 		}
-		err = serve(ctx, st, *addr, *public, prefixes(*trust), prefixes(*proxies), origins(*embedOrigins), ex)
+		err = serve(ctx, st, os.DirFS(filepath.Join(*data, "app")), *addr, *public, prefixes(*trust), prefixes(*proxies), origins(*embedOrigins), ex)
 	case "token":
 		if fs.NArg() != 1 {
 			fail(errors.New("lirik token NAME"))
@@ -169,7 +170,7 @@ func main() {
 	}
 }
 
-func serve(ctx context.Context, st *store.Store, addr, public string, trust, proxies []netip.Prefix, embedOrigins []string, ex *extras.Maker) error {
+func serve(ctx context.Context, st *store.Store, app fs.FS, addr, public string, trust, proxies []netip.Prefix, embedOrigins []string, ex *extras.Maker) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if toks, err := st.Tokens(ctx); err == nil && len(toks) == 0 && len(trust) == 0 {
 		log.Info("no tokens yet: make one with `lirik token NAME` and sign in to the web app with it")
@@ -178,7 +179,7 @@ func serve(ctx context.Context, st *store.Store, addr, public string, trust, pro
 	if err := h.Start(ctx); err != nil {
 		return err
 	}
-	srv := &server.Server{Hub: h, Log: log, Trusted: trust, Proxies: proxies, EmbedOrigins: embedOrigins, Web: web.Dist()}
+	srv := &server.Server{Hub: h, Log: log, Trusted: trust, Proxies: proxies, EmbedOrigins: embedOrigins, Web: web.Dist(), App: app}
 	hs := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()

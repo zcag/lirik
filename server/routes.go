@@ -344,6 +344,7 @@ func (s *Server) routes() {
 
 	s.mcpRoutes()
 	s.publicRoutes()
+	s.appRoutes()
 	s.webRoutes()
 }
 

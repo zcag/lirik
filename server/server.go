@@ -36,6 +36,10 @@ type Server struct {
 	Trusted []netip.Prefix
 	// Web is the built web app; nil serves a bare page.
 	Web fs.FS
+	// App holds the Android app's build for phones to update from:
+	// lirik.apk, version.json, and ca.crt when a private authority signs
+	// lirik's address. Without the files there is no app to offer.
+	App fs.FS
 	// Proxies are the addresses of reverse proxies whose X-Forwarded-For
 	// is believed.
 	Proxies []netip.Prefix

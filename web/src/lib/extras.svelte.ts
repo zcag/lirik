@@ -1,5 +1,6 @@
 import type { LyricLine, MakeExtras, Playing } from './api'
 import { load, save } from './local'
+import { native } from './native.svelte'
 
 export type Reading = 'off' | 'ipa' | 'respell'
 
@@ -8,7 +9,6 @@ export type Reading = 'off' | 'ipa' | 'respell'
 // shows no translation or reading by itself: asked is the last song they were
 // turned on for by hand. In the Android app the choice is the phone's, shared
 // with its stage and car screen, which can change it too.
-const native = (globalThis as { lirikNative?: { setExtras?: (json: string) => void; getExtras?: () => string | null } }).lirikNative
 const picked = () => JSON.parse(native?.getExtras?.() || 'null') as Partial<{ translation: boolean; reading: Reading; notes: boolean; asked: string }> | null
 export const extras = $state({
   translation: load('extras.translation', false),
