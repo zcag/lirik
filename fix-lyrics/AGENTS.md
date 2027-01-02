@@ -47,7 +47,8 @@ is literal: when it finds nothing, try the title alone, the original artist of a
 record whose length is nearest the recording's. If it is synced and within 2 s, take it with its stamps (without `--plain`)
 to `work/ID/words.lrc`: it may already fit. Not on LRCLIB: `./lyrics captions LINK > work/ID/words.lrc` gives the captions a
 person made for the video in the language it is sung in, already timed to it (read them: they may be a translation or hold
-talk). Then search the web. Leave out headers like `[Chorus]`, credits and
+talk). Then `./lyrics info` the artist's other uploads of the song that `find` lists: small artists often write the words under the
+official or studio video. Then search the web. Leave out headers like `[Chorus]`, credits and
 "(x2)"; write repeats out as they are sung.
 
 **4. Get the sound.** `./lyrics audio LINK work/ID/rec.wav`. If a site refuses, the tool says so: do not try to get around it.
